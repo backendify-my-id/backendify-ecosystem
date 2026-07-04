@@ -1,0 +1,76 @@
+openapi: 3.0.3
+info:
+  title: Backendify Identity Provider API
+  description: High-Security Identity and Access Management System with OIDC & OAuth2 support.
+  version: 1.0.0-Enterprise
+servers:
+  - url: http://localhost:8800
+paths:
+  /api/register:
+    post:
+      summary: Register new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+                captcha_token:
+                  type: string
+      responses:
+        '201':
+          description: User registered successfully
+  /api/login:
+    post:
+      summary: Authenticate credentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+                captcha_token:
+                  type: string
+                remember_me:
+                  type: boolean
+      responses:
+        '200':
+          description: Access and refresh tokens returned
+  /oauth/authorize:
+    get:
+      summary: OAuth2 Authorization code endpoint
+      parameters:
+        - name: client_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: redirect_uri
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: response_type
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to client login page or redirect URI
+  /oauth/token:
+    post:
+      summary: OAuth2 Token endpoint
+      responses:
+        '200':
+          description: Access, ID, and Refresh tokens returned

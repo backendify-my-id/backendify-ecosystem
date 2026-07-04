@@ -1,0 +1,145 @@
+### Variables
+@baseUrl = http://localhost:8800
+@clientId = test-client-id
+@clientSecret = test-client-secret
+
+# ==========================================
+# 1. PUBLIC ENDPOINTS & METADATA
+# ==========================================
+
+### Get OpenID Connect Configuration
+GET {{baseUrl}}/.well-known/openid-configuration
+Accept: application/json
+
+### Get Public Client Info
+GET {{baseUrl}}/api/oidc/client/{{clientId}}
+Accept: application/json
+
+
+# ==========================================
+# 2. USER REGISTRATION & ACTIVATION FLOW
+# ==========================================
+
+### Step 2.1: Register a New User
+# @name register
+POST {{baseUrl}}/api/register
+Content-Type: application/json
+
+{
+    "email": "developer@backendify.com",
+    "password": "SecurePassword123!",
+    "captcha_token": "dev-bypass"
+}
+
+### Step 2.2: Verify Email with OTP
+# NOTE: Check the terminal log of your running IdP app to get the 6-digit OTP code!
+# Look for line: [DEV] Verification OTP for developer@backendify.com: XXXXXX
+# @name verifyEmail
+POST {{baseUrl}}/api/verify-email
+Content-Type: application/json
+
+{
+    "email": "developer@backendify.com",
+    "otp": "791765"
+}
+
+### Step 2.3: Resend OTP (Only if Step 2.2 expires)
+POST {{baseUrl}}/api/resend-otp
+Content-Type: application/json
+
+{
+    "email": "developer@backendify.com"
+}
+
+
+# ==========================================
+# 3. USER AUTHENTICATION & LOGIN FLOW
+# ==========================================
+
+### Step 3.1: Login
+# @name login
+POST {{baseUrl}}/api/login
+Content-Type: application/json
+
+{
+    "email": "developer@backendify.com",
+    "password": "SecurePassword123!",
+    "captcha_token": "dev-bypass",
+    "remember_me": true
+}
+
+### Save Token Variables from Login response (REST Client Extension auto-injects this)
+@authToken = {{login.response.body.data.access_token}}
+@refreshToken = {{login.response.body.data.refresh_token}}
+
+
+# ==========================================
+# 4. PROTECTED USER ENDPOINTS (REQUIRES AUTHORIZATION)
+# ==========================================
+
+### Get User Profile
+GET {{baseUrl}}/api/profile
+Authorization: Bearer {{authToken}}
+
+### Update User Profile
+PUT {{baseUrl}}/api/profile
+Authorization: Bearer {{authToken}}
+Content-Type: application/json
+
+{
+    "full_name": "Senior Software Architect",
+    "avatar_url": "https://avatar.vercel.sh/developer",
+    "bio": "Building scalable backend ecosystems using clean architecture."
+}
+
+### Get Active Login Sessions
+GET {{baseUrl}}/api/profile/sessions
+Authorization: Bearer {{authToken}}
+
+### Get System Notifications
+GET {{baseUrl}}/api/notifications
+Authorization: Bearer {{authToken}}
+
+### Mark Notifications as Read
+PUT {{baseUrl}}/api/notifications/read
+Authorization: Bearer {{authToken}}
+
+
+# ==========================================
+# 5. TOKEN REFRESH & LOGOUT
+# ==========================================
+
+### Refresh Access Token
+POST {{baseUrl}}/api/refresh
+Content-Type: application/json
+
+{
+    "refresh_token": "{{refreshToken}}"
+}
+
+### Logout
+POST {{baseUrl}}/api/logout
+Authorization: Bearer {{authToken}}
+
+
+# ==========================================
+# 6. PASSWORD RECOVERY & RESET FLOW
+# ==========================================
+
+### Step 6.1: Request Password Reset OTP
+POST {{baseUrl}}/api/forgot-password
+Content-Type: application/json
+
+{
+    "email": "developer@backendify.com"
+}
+
+### Step 6.2: Reset Password (Using OTP from Terminal Log)
+POST {{baseUrl}}/api/reset-password
+Content-Type: application/json
+
+{
+    "email": "developer@backendify.com",
+    "otp": "196586",
+    "new_password": "NewSecurePassword456!"
+}

@@ -1,0 +1,29 @@
+# Build stage
+FROM golang:1.22-alpine AS builder
+
+WORKDIR /app
+
+# Install build essentials
+RUN apk add --no-cache git gcc musl-dev
+
+# Copy Go workspace files if applicable or compile standalone
+# For this monorepo standalone build, we copy the shared dependency first
+COPY services/shared/ /services/shared/
+COPY services/identity-provider/ /app/
+
+# Build statically linked binary
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /identity-provider cmd/api/main.go
+
+# Production stage
+FROM alpine:3.19
+
+WORKDIR /
+
+# Install certificates
+RUN apk add --no-cache ca-certificates tzdata
+
+COPY --from=builder /identity-provider /identity-provider
+
+EXPOSE 8800
+
+ENTRYPOINT ["/identity-provider"]
