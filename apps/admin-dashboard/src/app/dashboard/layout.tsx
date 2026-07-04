@@ -1,0 +1,135 @@
+'use client';
+
+import React, { useEffect } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
+import { ShieldAlert } from 'lucide-react';
+
+import { AdminDashboardProvider, useAdminDashboardContext } from '@/contexts/AdminDashboardContext';
+import { DashboardSidebar } from '@/components/DashboardSidebar';
+import { DashboardHeader } from '@/components/DashboardHeader';
+import { Banner } from '@monorepo/ui';
+
+function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const {
+    theme,
+    setTheme,
+    isAdmin,
+    adminEmail,
+    isCheckingAuth,
+    wsStatus,
+    errorMsg,
+    setErrorMsg,
+    successMsg,
+    setSuccessMsg,
+    handleAdminLogout
+  } = useAdminDashboardContext();
+
+  // Redirect to login if auth check finishes and user is not admin
+  useEffect(() => {
+    if (!isCheckingAuth && !isAdmin) {
+      router.push('/login');
+    }
+  }, [isCheckingAuth, isAdmin, router]);
+
+  if (isCheckingAuth) {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-6 bg-background">
+        <div className="flex flex-col items-center gap-4 text-center max-w-xs p-8 rounded-2xl bg-card/50 border border-border/40 backdrop-blur-xl shadow-2xl">
+          <div className="relative flex items-center justify-center h-16 w-16">
+            <div className="animate-ping absolute inline-flex h-12 w-12 rounded-full bg-primary/20 opacity-75"></div>
+            <div className="relative rounded-full h-10 w-10 bg-primary/10 border border-primary/30 flex items-center justify-center">
+              <ShieldAlert className="h-5 w-5 text-primary animate-pulse" />
+            </div>
+          </div>
+          <div className="space-y-2 mt-2">
+            <h3 className="font-bold text-sm tracking-wide text-foreground">Verifying Session</h3>
+            <p className="text-xs text-muted-foreground">Reading credentials securely from browser locker...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return null; // Will redirect shortly in useEffect
+  }
+
+  // Map route pathname to dashboard tab
+  const activeTab = pathname === '/dashboard' 
+    ? 'dashboard' 
+    : pathname.startsWith('/dashboard/clients') 
+    ? 'clients' 
+    : pathname.startsWith('/dashboard/users') 
+    ? 'users' 
+    : pathname.startsWith('/dashboard/audit-logs') 
+    ? 'audit_logs' 
+    : 'dashboard';
+
+  const handleTabChange = (tab: 'dashboard' | 'clients' | 'users' | 'audit_logs') => {
+    if (tab === 'dashboard') router.push('/dashboard');
+    else if (tab === 'clients') router.push('/dashboard/clients');
+    else if (tab === 'users') router.push('/dashboard/users');
+    else if (tab === 'audit_logs') router.push('/dashboard/audit-logs');
+  };
+
+  return (
+    <div className="relative h-screen bg-background bg-grid-pattern text-foreground overflow-hidden font-sans flex flex-col md:flex-row w-full space-y-0">
+      <style>{`
+        .bg-grid-pattern {
+          background-size: 40px 40px;
+          background-image: 
+            linear-gradient(to right, hsl(var(--border) / 0.15) 1px, transparent 1px),
+            linear-gradient(to bottom, hsl(var(--border) / 0.15) 1px, transparent 1px);
+        }
+      `}</style>
+      
+      {/* Background radial glow spots */}
+      <div className="absolute top-0 left-1/4 w-[500px] h-[500px] rounded-full bg-primary/5 blur-[120px] pointer-events-none opacity-60 dark:opacity-30" />
+      <div className="absolute bottom-10 right-1/4 w-[400px] h-[400px] rounded-full bg-fuchsia-500/5 blur-[120px] pointer-events-none opacity-60 dark:opacity-30" />
+
+      {/* Sidebar Navigation */}
+      <DashboardSidebar
+        activeTab={activeTab}
+        setActiveTab={handleTabChange}
+        wsStatus={wsStatus}
+        adminEmail={adminEmail}
+        theme={theme}
+        setTheme={setTheme}
+        handleAdminLogout={handleAdminLogout}
+      />
+
+      {/* Main Content Area */}
+      <main className="flex-1 h-screen overflow-y-auto px-6 md:px-10 py-10 space-y-8 relative z-10">
+        <DashboardHeader
+          activeTab={activeTab}
+          adminEmail={adminEmail}
+        />
+
+        {/* Feedback Notifications */}
+        {successMsg && (
+          <Banner variant="success" onClose={() => setSuccessMsg('')}>
+            {successMsg}
+          </Banner>
+        )}
+        {errorMsg && (
+          <Banner variant="error" onClose={() => setErrorMsg('')}>
+            {errorMsg}
+          </Banner>
+        )}
+
+        {/* Children views representing separate sub-pages */}
+        {children}
+      </main>
+    </div>
+  );
+}
+
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <AdminDashboardProvider>
+      <DashboardLayoutContent>{children}</DashboardLayoutContent>
+    </AdminDashboardProvider>
+  );
+}
