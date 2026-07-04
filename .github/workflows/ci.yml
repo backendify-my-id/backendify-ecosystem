@@ -1,0 +1,79 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  # Job to check Go backend microservices
+  go-backend-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v3
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+          cache: true
+
+      - name: Install dependencies and test shared module
+        run: |
+          cd services/shared
+          go mod download
+          go test -v ./...
+
+      - name: Test GoCEG Gateway
+        run: |
+          cd services/goceg-gateway
+          go mod download
+          go test -v ./...
+
+      - name: Test Identity Provider
+        run: |
+          cd services/identity-provider
+          go mod download
+          go test -v ./...
+
+      - name: Test Storage Gateway
+        run: |
+          cd services/storage-gateway
+          go mod download
+          go test -v ./...
+
+      - name: Test Payment Gateway
+        run: |
+          cd services/payment-gateway
+          go mod download
+          go test -v ./...
+
+  # Job to check Next.js client applications
+  nextjs-frontend-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v3
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: |
+            apps/admin-dashboard/package-lock.json
+            apps/customer-portal/package-lock.json
+
+      - name: Build Admin Dashboard
+        run: |
+          cd apps/admin-dashboard
+          npm ci
+          npm run build
+
+      - name: Build Customer Portal
+        run: |
+          cd apps/customer-portal
+          npm ci
+          npm run build
