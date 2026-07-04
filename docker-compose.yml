@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  # Database Storage
+  postgres:
+    image: postgres:15-alpine
+    container_name: backendify-postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: backendify
+      POSTGRES_PASSWORD: supersecretpassword
+      POSTGRES_DB: backendify_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - backendify-network
+
+  # Caching and Rate Limiting Storage
+  redis:
+    image: redis:7-alpine
+    container_name: backendify-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - redisdata:/data
+    networks:
+      - backendify-network
+
+  # Object Storage (MinIO)
+  minio:
+    image: minio/minio:latest
+    container_name: backendify-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadminpassword
+    volumes:
+      - miniodata:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - backendify-network
+
+  # Services placeholders (Uncomment and build when dockerfiles are ready)
+  # goceg-gateway:
+  #   build:
+  #     context: ./services/goceg-gateway
+  #     dockerfile: Dockerfile
+  #   ports:
+  #     - "8080:8080"
+  #   environment:
+  #     - PORT=8080
+  #     - REDIS_ADDR=redis:6379
+  #     - IDP_URL=http://identity-provider:8081
+  #   depends_on:
+  #     - redis
+  #   networks:
+  #     - backendify-network
+
+networks:
+  backendify-network:
+    driver: bridge
+
+volumes:
+  pgdata:
+    driver: local
+  redisdata:
+    driver: local
+  miniodata:
+    driver: local
