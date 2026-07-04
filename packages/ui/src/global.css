@@ -1,0 +1,97 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 224 71.4% 4.1%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 224 71.4% 4.1%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 71.4% 4.1%;
+
+    --primary: 240 64% 60%; /* Indigo #5B5BD6 */
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: 262 83% 58%; /* Violet #7C3AED */
+    --secondary-foreground: 210 20% 98%;
+
+    --muted: 220 14.3% 95.9%;
+    --muted-foreground: 220 8.9% 46.1%;
+
+    --accent: 262 83% 58%;
+    --accent-foreground: 210 20% 98%;
+
+    --destructive: 0 84.2% 60.2%; /* Danger #EF4444 */
+    --destructive-foreground: 210 20% 98%;
+
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --ring: 240 64% 60%;
+
+    --radius: 0.75rem; /* 12px buttons/inputs default */
+
+    /* Chart Config Colors */
+    --chart-1: 240 64% 60%; /* Indigo */
+    --chart-2: 262 83% 58%; /* Violet */
+    --chart-3: 180 70% 50%; /* Cyan */
+    --chart-4: 142 71% 45%; /* Success Emerald */
+    --chart-5: 38 92% 50%;  /* Warning Amber */
+  }
+
+  .dark {
+    --background: 240 10% 3.9%; /* #09090B */
+    --foreground: 210 20% 98%;
+
+    --card: 240 5.9% 10%; /* #18181B */
+    --card-foreground: 210 20% 98%;
+
+    --popover: 240 10% 3.9%;
+    --popover-foreground: 210 20% 98%;
+
+    --primary: 240 64% 60%; /* Indigo #5B5BD6 */
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: 262 83% 58%; /* Violet #7C3AED */
+    --secondary-foreground: 210 20% 98%;
+
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 20% 98%;
+
+    --destructive: 0 62.8% 50.6%; /* Danger #EF4444 */
+    --destructive-foreground: 210 20% 98%;
+
+    --border: 240 5.9% 14.9%; /* #27272A */
+    --input: 240 5.9% 14.9%;
+    --ring: 240 64% 60%;
+
+    --chart-1: 240 64% 60%;
+    --chart-2: 262 83% 58%;
+    --chart-3: 180 70% 50%;
+    --chart-4: 142 71% 45%;
+    --chart-5: 38 92% 50%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Glassmorphism custom helper */
+.glass {
+  background: rgba(15, 19, 39, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+}
