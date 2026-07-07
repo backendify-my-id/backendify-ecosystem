@@ -26,3 +26,34 @@ export interface AuditLog {
   user_agent: string;
   details: string;
 }
+
+export interface Notification {
+  id: number;
+  user_id: string;
+  text: string;
+  unread: boolean;
+  created_at: string;
+}
+
+export interface ProfileData {
+  user_id: string;
+  mfa_enabled: boolean;
+  email: string;
+  roles: string[];
+  profile: {
+    FullName: string;
+    AvatarUrl: string;
+    Bio: string;
+  };
+}
+
+export interface SessionData {
+  id: string;
+  ip_address: string;
+  user_agent: string;
+  created_at: string;
+  expires_at: string;
+}
+
+/** Shared tab identifier for the admin dashboard navigation. */
+export type TabType = 'dashboard' | 'clients' | 'users' | 'audit_logs' | 'profile';

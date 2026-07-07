@@ -143,7 +143,7 @@ export function UsersTab({
   ];
 
   return (
-    <Card className="bg-card/30 border-border/40 backdrop-blur-md overflow-hidden shadow-lg">
+    <Card className="bg-card/85 border-border/40 overflow-hidden shadow-lg">
       <CardHeader className="border-b border-border/20 pb-3">
         <CardTitle className="text-sm font-bold flex items-center gap-2">
           <Users className="h-4.5 w-4.5 text-primary" />

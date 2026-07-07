@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { Button, Card, Badge, useToast } from '@monorepo/ui';
-import { Shield, LogOut, User, Terminal, HardDrive } from 'lucide-react';
+import { Button, useToast } from '@monorepo/ui';
+import { Shield, LogOut, User, Terminal, PanelLeftClose, PanelLeft } from 'lucide-react';
 import { API_URL } from '@/lib/api';
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
@@ -104,7 +104,10 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
               className="h-8 w-8 text-muted-foreground hover:text-foreground hidden md:flex shrink-0 rounded-lg hover:bg-muted/10"
               title={isSidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
             >
-              <HardDrive className="h-4 w-4" /> {/* toggle icon */}
+              {isSidebarCollapsed
+                ? <PanelLeft className="h-4 w-4" />
+                : <PanelLeftClose className="h-4 w-4" />
+              }
             </Button>
           </div>
 

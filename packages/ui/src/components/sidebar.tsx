@@ -25,7 +25,7 @@ export function Sidebar({ items, logo, footer, className, linkComponent, isColla
 
   return (
     <aside className={cn(
-      "flex flex-col justify-between p-4 bg-card/45 backdrop-blur-xl border-r border-border/40 transition-all duration-300 shrink-0",
+      "flex flex-col justify-between p-4 bg-card border-r border-border/40 transition-[width] duration-300 shrink-0",
       isCollapsed ? "w-20" : "w-64",
       className
     )}>

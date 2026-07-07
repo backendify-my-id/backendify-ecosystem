@@ -16,21 +16,9 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <script
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  var saved = localStorage.getItem('theme') || 'dark';
-                  document.documentElement.classList.remove('light', 'dark');
-                  if (saved === 'system') {
-                    var systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-                    document.documentElement.classList.add(systemTheme);
-                  } else {
-                    document.documentElement.classList.add(saved);
-                  }
-                } catch (e) {}
-              })();
-            `,
+            __html: `(function(){try{var s=localStorage.getItem('theme')||'dark';document.documentElement.classList.remove('light','dark');if(s==='system'){document.documentElement.classList.add(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}else{document.documentElement.classList.add(s);}}catch(e){}})();`,
           }}
         />
       </head>

@@ -143,7 +143,7 @@ export function ClientsTab({
       ) : clients.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {clients.map(client => (
-            <Card key={client.id} className="bg-card/30 border-border/40 backdrop-blur-md flex flex-col justify-between hover:border-primary/45 hover:scale-[1.02] hover:-translate-y-[2px] hover:shadow-lg hover:shadow-primary/5 transition-all duration-300">
+            <Card key={client.id} className="bg-card/85 border-border/40 flex flex-col justify-between hover:border-primary/45 hover:scale-[1.02] hover:-translate-y-[2px] hover:shadow-lg hover:shadow-primary/5 transition-[transform,shadow] duration-200">
               <CardHeader className="pb-3">
                 <CardTitle className="text-xs font-bold text-foreground truncate">{client.client_name}</CardTitle>
                 <CardDescription className="text-[10px] font-mono mt-0.5">
@@ -201,7 +201,7 @@ export function ClientsTab({
           ))}
         </div>
       ) : (
-        <Card className="bg-card/30 border-border/40 py-12 text-center max-w-lg mx-auto backdrop-blur-md shadow-lg">
+        <Card className="bg-card/85 border-border/40 py-12 text-center max-w-lg mx-auto shadow-lg">
           <CardContent className="space-y-4">
             <AlertTriangle className="h-10 w-10 text-muted-foreground mx-auto" />
             <div className="space-y-1">

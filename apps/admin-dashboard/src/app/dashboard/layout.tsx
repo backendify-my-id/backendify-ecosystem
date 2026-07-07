@@ -3,6 +3,7 @@
 import React, { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { ShieldAlert } from 'lucide-react';
+import { TabType } from '../../types';
 
 import { AdminDashboardProvider, useAdminDashboardContext } from '@/contexts/AdminDashboardContext';
 import { DashboardSidebar } from '@/components/DashboardSidebar';
@@ -57,7 +58,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   }
 
   // Map route pathname to dashboard tab
-  const activeTab = pathname === '/dashboard' 
+  const activeTab: TabType = pathname === '/dashboard' 
     ? 'dashboard' 
     : pathname.startsWith('/dashboard/clients') 
     ? 'clients' 
@@ -65,13 +66,16 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     ? 'users' 
     : pathname.startsWith('/dashboard/audit-logs') 
     ? 'audit_logs' 
+    : pathname.startsWith('/dashboard/profile')
+    ? 'profile'
     : 'dashboard';
 
-  const handleTabChange = (tab: 'dashboard' | 'clients' | 'users' | 'audit_logs') => {
+  const handleTabChange = (tab: TabType) => {
     if (tab === 'dashboard') router.push('/dashboard');
     else if (tab === 'clients') router.push('/dashboard/clients');
     else if (tab === 'users') router.push('/dashboard/users');
     else if (tab === 'audit_logs') router.push('/dashboard/audit-logs');
+    else if (tab === 'profile') router.push('/dashboard/profile');
   };
 
   return (
@@ -93,11 +97,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       <DashboardSidebar
         activeTab={activeTab}
         setActiveTab={handleTabChange}
-        wsStatus={wsStatus}
-        adminEmail={adminEmail}
-        theme={theme}
-        setTheme={setTheme}
-        handleAdminLogout={handleAdminLogout}
       />
 
       {/* Main Content Area */}

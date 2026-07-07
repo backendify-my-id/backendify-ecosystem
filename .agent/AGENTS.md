@@ -21,3 +21,8 @@ Dokumen ini berisi pedoman arsitektur dan batasan lingkungan pengembangan lokal 
 *   **Pemisahan Akses Role**:
     *   Halaman atau fitur yang **khusus diakses oleh pengguna dengan role `admin`** wajib ditempatkan di dalam folder proyek `admin-dashboard` (port `7500`).
     *   Halaman atau fitur yang diakses oleh **publik** atau **role selain admin (seperti pengguna biasa/developer eksternal)** wajib ditempatkan di dalam folder proyek `customer-portal` (port `7501`).
+
+## 5. Pedoman Transisi Tema & Performa UI (Next.js / Tailwind CSS)
+*   **Instant Color Swapping (Perubahan Warna Instan):** Jangan gunakan animasi transisi warna (`transition-all`, `transition-colors`, `duration-300`, dll) pada kontainer tata letak utama (layout, sidebar, card, form, input) saat berpindah tema Light/Dark. Perubahan warna background, border, dan teks harus terjadi secara seketika (0ms) agar transisi tema di seluruh layar berjalan sinkron dan tanpa jeda visual (*UX delay*).
+*   **Pembatasan Efek Backdrop Blur:** Hindari penggunaan filter `backdrop-blur-md` atau `backdrop-blur-xl` pada komponen statis, baris tabel, atau elemen yang diperbarui secara dinamis (seperti telemetry logs). Batasi penggunaan efek blur hanya untuk komponen melayang (*floating overlays*) seperti dropdown menu, popover, atau modal dialog.
+*   **Spesifikasi Properti Transisi:** Hindari penggunaan kelas sapu jagat `transition-all` pada elemen interaktif. Gunakan kelas transisi properti yang ditargetkan secara spesifik seperti `transition-[transform,shadow]` untuk efek hover atau `transition-[width]` untuk animasi sidebar collapse/expand untuk memanfaatkan akselerasi GPU dan menghindari *layout reflow/repaint lag*.

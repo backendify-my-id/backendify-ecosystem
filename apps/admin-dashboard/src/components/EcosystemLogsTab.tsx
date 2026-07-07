@@ -58,7 +58,7 @@ export function EcosystemLogsTab({
     <div className="space-y-6">
       {/* Stats Summary row */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <Card className="relative overflow-hidden bg-card/30 border-border/40 backdrop-blur-md hover:scale-[1.02] hover:border-primary/45 hover:shadow-[0_8px_24px_rgba(99,102,241,0.1)] transition-all duration-300">
+        <Card className="relative overflow-hidden bg-card/85 border-border/40 hover:scale-[1.02] hover:border-primary/45 hover:shadow-[0_8px_24px_rgba(99,102,241,0.1)] transition-[transform,shadow] duration-200">
           <div className="absolute top-0 right-0 w-24 h-24 bg-primary/5 rounded-full blur-2xl pointer-events-none" />
           <CardHeader className="pb-1.5">
             <div className="flex justify-between items-center">
@@ -76,7 +76,7 @@ export function EcosystemLogsTab({
           </CardContent>
         </Card>
         
-        <Card className="relative overflow-hidden bg-card/30 border-border/40 backdrop-blur-md hover:scale-[1.02] hover:border-secondary/45 hover:shadow-[0_8px_24px_rgba(124,58,237,0.1)] transition-all duration-300">
+        <Card className="relative overflow-hidden bg-card/85 border-border/40 hover:scale-[1.02] hover:border-secondary/45 hover:shadow-[0_8px_24px_rgba(124,58,237,0.1)] transition-[transform,shadow] duration-200">
           <div className="absolute top-0 right-0 w-24 h-24 bg-secondary/5 rounded-full blur-2xl pointer-events-none" />
           <CardHeader className="pb-1.5">
             <div className="flex justify-between items-center">
@@ -94,7 +94,7 @@ export function EcosystemLogsTab({
           </CardContent>
         </Card>
 
-        <Card className="relative overflow-hidden bg-card/30 border-border/40 backdrop-blur-md hover:scale-[1.02] hover:border-emerald-500/35 hover:shadow-[0_8px_24px_rgba(16,185,129,0.06)] transition-all duration-300">
+        <Card className="relative overflow-hidden bg-card/85 border-border/40 hover:scale-[1.02] hover:border-emerald-500/35 hover:shadow-[0_8px_24px_rgba(16,185,129,0.06)] transition-[transform,shadow] duration-200">
           <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none" />
           <CardHeader className="pb-1.5">
             <div className="flex justify-between items-center">
@@ -112,7 +112,7 @@ export function EcosystemLogsTab({
           </CardContent>
         </Card>
 
-        <Card className="relative overflow-hidden bg-card/30 border-border/40 backdrop-blur-md hover:scale-[1.02] hover:border-cyan-500/35 hover:shadow-[0_8px_24px_rgba(6,182,212,0.06)] transition-all duration-300">
+        <Card className="relative overflow-hidden bg-card/85 border-border/40 hover:scale-[1.02] hover:border-cyan-500/35 hover:shadow-[0_8px_24px_rgba(6,182,212,0.06)] transition-[transform,shadow] duration-200">
           <div className="absolute top-0 right-0 w-24 h-24 bg-cyan-500/5 rounded-full blur-2xl pointer-events-none" />
           <CardHeader className="pb-1.5">
             <div className="flex justify-between items-center">
@@ -133,7 +133,7 @@ export function EcosystemLogsTab({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* SVG Area Line Chart Card */}
-        <Card className="bg-card/30 border-border/40 backdrop-blur-md shadow-lg overflow-hidden lg:col-span-8 flex flex-col justify-between">
+        <Card className="bg-card/85 border-border/40 shadow-lg overflow-hidden lg:col-span-8 flex flex-col justify-between">
           <CardHeader className="pb-2 flex flex-row items-center justify-between border-b border-border/20 space-y-0">
             <div>
               <CardTitle className="text-sm font-bold flex items-center gap-2">
@@ -182,7 +182,7 @@ export function EcosystemLogsTab({
 
         {/* Health Summary & Recent Activity feeds */}
         <div className="lg:col-span-4 space-y-6 flex flex-col justify-between">
-          <Card className="bg-card/30 border-border/40 backdrop-blur-md shadow-lg">
+          <Card className="bg-card/85 border-border/40 shadow-lg">
             <CardHeader className="border-b border-border/20 pb-3">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <Activity className="h-4 w-4 text-primary" />
@@ -196,7 +196,7 @@ export function EcosystemLogsTab({
                 { name: 'storage-gateway', status: 'ONLINE', port: '8082' },
                 { name: 'payment-gateway', status: 'ONLINE', port: '8083' }
               ].map(svc => (
-                <div key={svc.name} className="flex justify-between items-center p-2.5 rounded-xl bg-card/20 border border-border/40 backdrop-blur-sm hover:border-primary/25 hover:bg-card/40 transition-all duration-200">
+                <div key={svc.name} className="flex justify-between items-center p-2.5 rounded-xl bg-card/45 border border-border/45 hover:border-primary/25 hover:bg-card/65">
                   <div className="flex items-center gap-3">
                     <div className="p-2 bg-background/60 border border-border/30 rounded-lg">
                       <Activity className="h-3.5 w-3.5 text-muted-foreground" />
@@ -215,7 +215,7 @@ export function EcosystemLogsTab({
             </CardContent>
           </Card>
 
-          <Card className="bg-card/30 border-border/40 backdrop-blur-md shadow-lg flex-1">
+          <Card className="bg-card/85 border-border/40 shadow-lg flex-1">
             <CardHeader className="border-b border-border/20 pb-3">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <Users className="h-4 w-4 text-primary" />
@@ -254,7 +254,7 @@ export function EcosystemLogsTab({
       </div>
 
       {/* WebSocket stream logs console */}
-      <Card className="bg-card/30 border-border/40 backdrop-blur-md shadow-lg overflow-hidden w-full">
+      <Card className="bg-card/85 border-border/40 shadow-lg overflow-hidden w-full">
         <CardHeader className="bg-muted/50 border-b border-border/25 py-3 px-4 flex justify-between items-center flex-row space-y-0">
           <div className="flex items-center gap-2">
             <div className="flex gap-1.5">

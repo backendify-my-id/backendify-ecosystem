@@ -101,7 +101,7 @@ export function AuditLogsTab({
           <select
             value={auditActionFilter}
             onChange={(e) => setAuditActionFilter(e.target.value)}
-            className="h-11 px-3 rounded-xl border border-border/40 bg-card/30 text-foreground text-xs outline-none focus:ring-2 focus:ring-primary focus:border-transparent backdrop-blur-md select-none cursor-pointer"
+            className="h-11 px-3 rounded-xl border border-border/40 bg-card/45 text-foreground text-xs outline-none focus:ring-2 focus:ring-primary focus:border-transparent select-none cursor-pointer"
           >
             <option value="">All Security Actions</option>
             <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
@@ -117,7 +117,7 @@ export function AuditLogsTab({
       </form>
 
       {/* Audit Logs Table */}
-      <Card className="bg-card/30 border-border/40 backdrop-blur-md overflow-hidden shadow-lg">
+      <Card className="bg-card/85 border-border/40 overflow-hidden shadow-lg">
         <CardHeader className="border-b border-border/20 pb-3">
           <CardTitle className="text-sm font-bold flex items-center gap-2 text-foreground">
             <FileSpreadsheet className="h-4.5 w-4.5 text-primary" />

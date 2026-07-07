@@ -73,9 +73,9 @@ function LoginContent() {
         toast({ title: 'Signed In', description: 'Successfully authenticated session.', variant: 'success' });
         completeAuthFlow(token);
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Connection error. Make sure the backend is running.');
-      toast({ title: 'Sign In Failed', description: err.message || 'Login credentials incorrect.', variant: 'destructive' });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Connection error. Make sure the backend is running.');
+      toast({ title: 'Sign In Failed', description: err instanceof Error ? err.message : 'Login credentials incorrect.', variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -116,9 +116,9 @@ function LoginContent() {
 
       toast({ title: 'MFA Verified', description: 'TOTP session verified successfully.', variant: 'success' });
       completeAuthFlow(token);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Invalid MFA verification code');
-      toast({ title: 'Verification Failed', description: err.message || 'TOTP code validation failed.', variant: 'destructive' });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Invalid MFA verification code');
+      toast({ title: 'Verification Failed', description: err instanceof Error ? err.message : 'TOTP code validation failed.', variant: 'destructive' });
     } finally {
       setLoading(false);
     }
