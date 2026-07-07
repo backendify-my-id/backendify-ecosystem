@@ -43,21 +43,30 @@ services:
     networks:
       - backendify-network
 
-  # Services placeholders (Uncomment and build when dockerfiles are ready)
-  # goceg-gateway:
-  #   build:
-  #     context: ./services/goceg-gateway
-  #     dockerfile: Dockerfile
-  #   ports:
-  #     - "8080:8080"
-  #   environment:
-  #     - PORT=8080
-  #     - REDIS_ADDR=redis:6379
-  #     - IDP_URL=http://identity-provider:8081
-  #   depends_on:
-  #     - redis
-  #   networks:
-  #     - backendify-network
+  go-whatsapp:
+    build:
+      context: ./services/go-whatsapp-web-multidevice
+      dockerfile: ./docker/golang.Dockerfile
+    container_name: backendify-go-whatsapp
+    restart: on-failure
+    ports:
+      - "8610:8610"
+    environment:
+      - APP_PORT=8610
+      - APP_HOST=0.0.0.0
+      - DB_URI=postgresql://backendify:supersecretpassword@postgres:5432/backendify_wa_backend?sslmode=disable
+      - APP_OS=Chrome
+      - WHATSAPP_PRESENCE_PULSE_ENABLED=true
+      - WHATSAPP_PRESENCE_PULSE_INTERVAL=24h
+      - WHATSAPP_PRESENCE_PULSE_DURATION=5m
+      - WHATSAPP_CHAT_STORAGE=true
+    volumes:
+      - ./services/go-whatsapp-web-multidevice/storages:/app/storages
+      - ./services/go-whatsapp-web-multidevice/statics:/app/statics
+    depends_on:
+      - postgres
+    networks:
+      - backendify-network
 
 networks:
   backendify-network:

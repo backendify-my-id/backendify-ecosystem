@@ -64,6 +64,23 @@ const SERVICES = [
     cwd: 'apps/admin-dashboard',
     command: 'npm run dev',
     desc: 'Admin governance telemetry & client controls'
+  },
+  {
+    id: 'go-whatsapp',
+    name: 'Go-WhatsApp Backend Engine',
+    type: 'backend',
+    port: 8610,
+    command: 'docker-compose up --build go-whatsapp',
+    desc: 'Golang WhatsApp multidevice bridge REST & WebSocket API'
+  },
+  {
+    id: 'whatsapp-contact',
+    name: 'WhatsApp Contact Manager (Next.js)',
+    type: 'frontend',
+    port: 7502,
+    cwd: 'apps/whatsapp-contact',
+    command: 'npm run dev',
+    desc: 'WhatsApp device connector, contact database & queue broadcast portal'
   }
 ];
 
