@@ -12,11 +12,12 @@ interface BroadcastOptions {
   messageText: string;
   mediaUrl?: string;
   mediaType?: string;
+  scheduledAt?: Date;
 }
 
 export async function addMessagesToQueue(options: BroadcastOptions) {
   try {
-    const { deviceId, recipientMode, recipientValue, messageText, mediaUrl, mediaType } = options;
+    const { deviceId, recipientMode, recipientValue, messageText, mediaUrl, mediaType, scheduledAt } = options;
 
     if (!deviceId) throw new Error('Sender Device ID is required');
     if (!messageText.trim() && !mediaUrl) throw new Error('Message text or media is required');
@@ -84,6 +85,7 @@ export async function addMessagesToQueue(options: BroadcastOptions) {
         mediaUrl: mediaUrl || null,
         mediaType: mediaType || null,
         status: 'PENDING',
+        scheduledAt: scheduledAt || new Date(),
       };
     });
 
@@ -165,10 +167,13 @@ export async function clearQueue(status?: string) {
 export async function processNextQueueItem(minDelay: number, maxDelay: number) {
   let item = null;
   try {
-    // 1. Get next pending item
+    // 1. Get next pending item (only if scheduled time has passed)
     item = await prisma.broadcastQueue.findFirst({
-      where: { status: 'PENDING' },
-      orderBy: { createdAt: 'asc' },
+      where: {
+        status: 'PENDING',
+        scheduledAt: { lte: new Date() },
+      },
+      orderBy: { scheduledAt: 'asc' },
     });
 
     if (!item) {
@@ -189,24 +194,99 @@ export async function processNextQueueItem(minDelay: number, maxDelay: number) {
     const queryParams = `?device_id=${encodeURIComponent(item.deviceId)}`;
 
     if (item.mediaUrl && item.mediaType) {
-      // Media message dispatch
-      const endpoint = item.mediaType === 'image' ? '/send/image' : '/send/file';
-      const payloadKey = item.mediaType === 'image' ? 'image_url' : 'file_url';
+      if (item.mediaType === 'poll') {
+        // Poll message dispatch
+        let optionsList = ['Yes', 'No'];
+        let maxAnswerVal = 1;
+        try {
+          const parsed = JSON.parse(item.mediaUrl);
+          if (Array.isArray(parsed.options)) {
+            optionsList = parsed.options;
+          }
+          if (typeof parsed.maxAnswer === 'number') {
+            maxAnswerVal = parsed.maxAnswer;
+          }
+        } catch (e) {
+          // If not valid JSON, split by comma as fallback
+          optionsList = item.mediaUrl.split(',').map(s => s.trim()).filter(Boolean);
+        }
 
-      const res = await fetch(`${BACKEND_URL}${endpoint}${queryParams}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        const res = await fetch(`${BACKEND_URL}/send/poll${queryParams}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: item.recipientPhone,
+            question: item.messageText,
+            options: optionsList,
+            max_answer: maxAnswerVal,
+          }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        isSuccess = res.ok && data.code === 'SUCCESS';
+        responseStatus = data.message || `HTTP ${res.status}`;
+        errorDetail = isSuccess ? '' : data.message || `HTTP ${res.status}`;
+      } else if (item.mediaType === 'link') {
+        // Link message dispatch
+        const res = await fetch(`${BACKEND_URL}/send/link${queryParams}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: item.recipientPhone,
+            link: item.mediaUrl,
+            caption: item.messageText,
+          }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        isSuccess = res.ok && data.code === 'SUCCESS';
+        responseStatus = data.message || `HTTP ${res.status}`;
+        errorDetail = isSuccess ? '' : data.message || `HTTP ${res.status}`;
+      } else {
+        // Media message dispatch
+        let endpoint = '/send/file';
+        let payloadKey = 'file_url';
+        let hasCaption = true;
+
+        if (item.mediaType === 'image') {
+          endpoint = '/send/image';
+          payloadKey = 'image_url';
+        } else if (item.mediaType === 'video') {
+          endpoint = '/send/video';
+          payloadKey = 'video_url';
+        } else if (item.mediaType === 'audio') {
+          endpoint = '/send/audio';
+          payloadKey = 'audio_url';
+          hasCaption = false;
+        } else if (item.mediaType === 'sticker') {
+          endpoint = '/send/sticker';
+          payloadKey = 'sticker_url';
+          hasCaption = false;
+        } else if (item.mediaType === 'document') {
+          endpoint = '/send/file';
+          payloadKey = 'file_url';
+        }
+
+        const bodyPayload: any = {
           phone: item.recipientPhone,
-          caption: item.messageText,
           [payloadKey]: item.mediaUrl,
-        }),
-      });
+        };
 
-      const data = await res.json().catch(() => ({}));
-      isSuccess = res.ok && data.code === 'SUCCESS';
-      responseStatus = data.message || `HTTP ${res.status}`;
-      errorDetail = isSuccess ? '' : data.message || `HTTP ${res.status}`;
+        if (hasCaption && item.messageText) {
+          bodyPayload.caption = item.messageText;
+        }
+
+        const res = await fetch(`${BACKEND_URL}${endpoint}${queryParams}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyPayload),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        isSuccess = res.ok && data.code === 'SUCCESS';
+        responseStatus = data.message || `HTTP ${res.status}`;
+        errorDetail = isSuccess ? '' : data.message || `HTTP ${res.status}`;
+      }
     } else {
       // Plain text message dispatch
       const res = await fetch(`${BACKEND_URL}/send/message${queryParams}`, {

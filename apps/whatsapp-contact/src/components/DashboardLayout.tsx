@@ -14,6 +14,7 @@ import {
   MessageSquare,
   Sun,
   Moon,
+  Bot,
 } from 'lucide-react';
 
 interface DashboardLayoutProps {
@@ -61,6 +62,12 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       icon: Activity,
       onClick: () => router.push('/broadcast'),
       isActive: pathname.startsWith('/broadcast'),
+    },
+    {
+      label: 'Chatbot',
+      icon: Bot,
+      onClick: () => router.push('/chatbot'),
+      isActive: pathname.startsWith('/chatbot'),
     },
   ];
 

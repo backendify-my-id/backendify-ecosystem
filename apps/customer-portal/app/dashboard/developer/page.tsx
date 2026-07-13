@@ -13,9 +13,14 @@ import {
   Label,
   Badge,
   useToast,
-  Banner
+  Banner,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription
 } from '@monorepo/ui';
-import { Shield, Key, Terminal, RotateCw, Ban } from 'lucide-react';
+import { Shield, Key, Terminal, RotateCw, Ban, ShieldAlert } from 'lucide-react';
 import { API_URL, PORTAL_URL } from '@/lib/api';
 
 // ---------------------------------------------------------------------------
@@ -142,6 +147,19 @@ export default function DeveloperPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  // Confirmation Modal States
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmTitle, setConfirmTitle] = useState('');
+  const [confirmDesc, setConfirmDesc] = useState('');
+  const [confirmAction, setConfirmAction] = useState<(() => void) | null>(null);
+
+  const askConfirmation = (title: string, desc: string, action: () => void) => {
+    setConfirmTitle(title);
+    setConfirmDesc(desc);
+    setConfirmAction(() => action);
+    setConfirmOpen(true);
+  };
+
   // -------------------------------------------------------------------------
   // Helpers
   // -------------------------------------------------------------------------
@@ -256,66 +274,76 @@ export default function DeveloperPage() {
   const resolveActualKey = (displayedKey: string): string =>
     displayedKey.includes('...') ? localStorage.getItem('dev_api_key') || '' : displayedKey;
 
-  const handleRevokeDevKey = async (keyToRevoke: string) => {
-    if (!confirm('Revoke this API Key? It will immediately stop working.')) return;
-    setLoadingDev(true);
-    clearFeedback();
-    const actualKey = resolveActualKey(keyToRevoke);
-    const payload: RevokePayload = actualKey ? { key: actualKey } : { email };
+  const handleRevokeDevKey = (keyToRevoke: string) => {
+    askConfirmation(
+      'Revoke API Key',
+      'Are you sure you want to permanently revoke this API Key? Client applications and integration scripts using this credential will fail immediately with 401 Unauthorized errors.',
+      async () => {
+        setLoadingDev(true);
+        clearFeedback();
+        const actualKey = resolveActualKey(keyToRevoke);
+        const payload: RevokePayload = actualKey ? { key: actualKey } : { email };
 
-    try {
-      const res = await fetch(`${PORTAL_URL}/portal/keys/revoke`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const result = await res.json();
-      if (res.ok) {
-        setSuccessMsg('API Key successfully revoked.');
-        toast({ title: 'Key Revoked', description: 'API Key revoked.', variant: 'default' });
-        setDevApiKey('');
-        setTestApiKey('');
-        localStorage.removeItem('dev_api_key');
-        fetchDevUsage(email);
-      } else {
-        setError(result.error || 'Failed to revoke key.');
+        try {
+          const res = await fetch(`${PORTAL_URL}/portal/keys/revoke`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const result = await res.json();
+          if (res.ok) {
+            setSuccessMsg('API Key successfully revoked.');
+            toast({ title: 'Key Revoked', description: 'API Key revoked.', variant: 'default' });
+            setDevApiKey('');
+            setTestApiKey('');
+            localStorage.removeItem('dev_api_key');
+            fetchDevUsage(email);
+          } else {
+            setError(result.error || 'Failed to revoke key.');
+          }
+        } catch {
+          setError('Failed to connect to gateway.');
+        } finally {
+          setLoadingDev(false);
+        }
       }
-    } catch {
-      setError('Failed to connect to gateway.');
-    } finally {
-      setLoadingDev(false);
-    }
+    );
   };
 
-  const handleRotateDevKey = async (oldKey: string) => {
-    if (!confirm('Rotate this key? The old key will stop working immediately.')) return;
-    setLoadingDev(true);
-    clearFeedback();
-    const actualKey = resolveActualKey(oldKey);
-    const payload: RotatePayload = actualKey ? { old_key: actualKey } : { email };
+  const handleRotateDevKey = (oldKey: string) => {
+    askConfirmation(
+      'Rotate API Key',
+      'Are you sure you want to rotate your API Key? The current key will be deactivated immediately, and you will be issued a new one. Update your client config files with the new key right away.',
+      async () => {
+        setLoadingDev(true);
+        clearFeedback();
+        const actualKey = resolveActualKey(oldKey);
+        const payload: RotatePayload = actualKey ? { old_key: actualKey } : { email };
 
-    try {
-      const res = await fetch(`${PORTAL_URL}/portal/keys/rotate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const result = await res.json();
-      if (res.ok) {
-        setDevApiKey(result.new_key);
-        setTestApiKey(result.new_key);
-        localStorage.setItem('dev_api_key', result.new_key);
-        setSuccessMsg('API Key rotated! Please copy your new key.');
-        toast({ title: 'Key Rotated', description: 'New API Key generated.', variant: 'success' });
-        fetchDevUsage(email);
-      } else {
-        setError(result.error || 'Failed to rotate key.');
+        try {
+          const res = await fetch(`${PORTAL_URL}/portal/keys/rotate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const result = await res.json();
+          if (res.ok) {
+            setDevApiKey(result.new_key);
+            setTestApiKey(result.new_key);
+            localStorage.setItem('dev_api_key', result.new_key);
+            setSuccessMsg('API Key rotated! Please copy your new key.');
+            toast({ title: 'Key Rotated', description: 'New API Key generated.', variant: 'success' });
+            fetchDevUsage(email);
+          } else {
+            setError(result.error || 'Failed to rotate key.');
+          }
+        } catch {
+          setError('Failed to connect to gateway.');
+        } finally {
+          setLoadingDev(false);
+        }
       }
-    } catch {
-      setError('Failed to connect to gateway.');
-    } finally {
-      setLoadingDev(false);
-    }
+    );
   };
 
   const toggleScope = (scope: string) => {
@@ -621,6 +649,38 @@ export default function DeveloperPage() {
           </div>
         </div>
       )}
+
+      {/* Dynamic Confirmation Dialog Modal */}
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogHeader>
+          <DialogTitle className="text-foreground flex items-center gap-2">
+            <ShieldAlert className="h-5 w-5 text-rose-500" />
+            {confirmTitle}
+          </DialogTitle>
+          <DialogDescription className="text-muted-foreground text-xs leading-relaxed mt-2">
+            {confirmDesc}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogContent className="space-y-0 flex justify-end gap-3 pt-4 border-t border-border/20">
+          <Button
+            variant="outline"
+            onClick={() => setConfirmOpen(false)}
+            className="text-xs font-semibold hover:bg-muted/10 text-foreground"
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              if (confirmAction) confirmAction();
+              setConfirmOpen(false);
+            }}
+            className="text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white"
+          >
+            Confirm
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

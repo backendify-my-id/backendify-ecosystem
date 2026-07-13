@@ -8,7 +8,7 @@ import { TabType } from '../../types';
 import { AdminDashboardProvider, useAdminDashboardContext } from '@/contexts/AdminDashboardContext';
 import { DashboardSidebar } from '@/components/DashboardSidebar';
 import { DashboardHeader } from '@/components/DashboardHeader';
-import { Banner } from '@monorepo/ui';
+import { Banner, Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@monorepo/ui';
 
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -24,6 +24,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     setErrorMsg,
     successMsg,
     setSuccessMsg,
+    confirmOpen,
+    setConfirmOpen,
+    confirmTitle,
+    confirmDesc,
+    confirmAction,
     handleAdminLogout
   } = useAdminDashboardContext();
 
@@ -68,6 +73,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     ? 'audit_logs' 
     : pathname.startsWith('/dashboard/profile')
     ? 'profile'
+    : pathname.startsWith('/dashboard/gateway')
+    ? 'gateway'
     : 'dashboard';
 
   const handleTabChange = (tab: TabType) => {
@@ -76,6 +83,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     else if (tab === 'users') router.push('/dashboard/users');
     else if (tab === 'audit_logs') router.push('/dashboard/audit-logs');
     else if (tab === 'profile') router.push('/dashboard/profile');
+    else if (tab === 'gateway') router.push('/dashboard/gateway');
   };
 
   return (
@@ -100,11 +108,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 h-screen overflow-y-auto px-6 md:px-10 py-10 space-y-8 relative z-10">
-        <DashboardHeader
-          activeTab={activeTab}
-          adminEmail={adminEmail}
-        />
+      <main className="flex-1 h-screen overflow-y-auto px-6 md:px-10 pb-10 space-y-8 relative z-10">
+        <div className="sticky top-0 z-50 bg-background/80 backdrop-blur-md border-b border-border/20 pt-6 pb-4 -mx-6 md:-mx-10 px-6 md:px-10">
+          <DashboardHeader
+            activeTab={activeTab}
+            adminEmail={adminEmail}
+          />
+        </div>
 
         {/* Feedback Notifications */}
         {successMsg && (
@@ -119,8 +129,42 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Children views representing separate sub-pages */}
-        {children}
+        <div className="pt-2">
+          {children}
+        </div>
       </main>
+
+      {/* Global Confirmation Dialog Modal */}
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogHeader>
+          <DialogTitle className="text-foreground flex items-center gap-2">
+            <ShieldAlert className="h-5 w-5 text-rose-500" />
+            {confirmTitle}
+          </DialogTitle>
+          <DialogDescription className="text-muted-foreground text-xs leading-relaxed mt-2">
+            {confirmDesc}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogContent className="space-y-0 flex justify-end gap-3 pt-4 border-t border-border/20">
+          <Button
+            variant="outline"
+            onClick={() => setConfirmOpen(false)}
+            className="text-xs font-semibold hover:bg-muted/10 text-foreground"
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              if (confirmAction) confirmAction();
+              setConfirmOpen(false);
+            }}
+            className="text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white"
+          >
+            Confirm
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

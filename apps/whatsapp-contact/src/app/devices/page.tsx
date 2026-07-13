@@ -39,6 +39,7 @@ import {
   deleteDevice,
   getDeviceLogin,
   logoutDevice,
+  registerDeviceWebhook,
 } from '@/actions/devices';
 import { useWhatsAppWs } from '@/hooks/useWhatsAppWs';
 
@@ -94,15 +95,18 @@ export default function DevicesPage() {
     loadDevices();
   }, []);
 
+  // Derive the target device ID for WebSocket connection:
+  // Prefer active/selected login device, fall back to first registered device, or null if database is empty.
+  const targetDeviceId = activeDeviceId || (devices.length > 0 ? devices[0].id : null);
+
   // Listen to live WebSocket status updates
   useWhatsAppWs((msg) => {
     console.log('WS event received in DevicesPage:', msg);
-    // Refresh device list for any key event
+    // Refresh device list for any key event (excluding webhook updates to prevent loops)
     if (
       msg.code === 'LOGIN_SUCCESS' ||
       msg.code === 'DEVICE_LOGGED_OUT' ||
-      msg.code === 'LIST_DEVICES' ||
-      msg.code === 'DEVICE_WEBHOOK_CONFIG_UPDATED'
+      msg.code === 'LIST_DEVICES'
     ) {
       loadDevices();
 
@@ -112,11 +116,20 @@ export default function DevicesPage() {
           description: msg.message || 'Device successfully paired',
           variant: 'success',
         });
+        
+        // Auto register webhook for chatbot
+        const idToRegister = targetDeviceId || activeDeviceId;
+        if (idToRegister) {
+          registerDeviceWebhook(idToRegister).catch((err) =>
+            console.error('Failed to register webhook on login:', err)
+          );
+        }
+
         // Auto close login modal if it was open
         setLoginOpen(false);
       }
     }
-  });
+  }, targetDeviceId);
 
   // Handle countdown for QR code expiration
   useEffect(() => {
@@ -236,8 +249,9 @@ export default function DevicesPage() {
 
     try {
       const sanitizedPhone = phoneNumber.replace(/\D/g, '');
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8610';
       const response = await fetch(
-        `http://localhost:8610/devices/${encodeURIComponent(activeDeviceId)}/login/code?phone=${sanitizedPhone}`,
+        `${apiBase}/devices/${encodeURIComponent(activeDeviceId)}/login/code?phone=${sanitizedPhone}`,
         { method: 'POST' }
       );
       if (!response.ok) {

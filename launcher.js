@@ -70,7 +70,7 @@ const SERVICES = [
     name: 'Go-WhatsApp Backend Engine',
     type: 'backend',
     port: 8610,
-    command: 'docker-compose up --build go-whatsapp',
+    command: 'docker-compose up go-whatsapp',
     desc: 'Golang WhatsApp multidevice bridge REST & WebSocket API'
   },
   {
@@ -81,6 +81,24 @@ const SERVICES = [
     cwd: 'apps/whatsapp-contact',
     command: 'npm run dev',
     desc: 'WhatsApp device connector, contact database & queue broadcast portal'
+  },
+  {
+    id: 'payment-gateway',
+    name: 'Payment Gateway (Go)',
+    type: 'backend',
+    port: 8083,
+    cwd: 'services/payment-gateway',
+    command: 'go run cmd/main.go',
+    desc: 'Payment checkout simulator service'
+  },
+  {
+    id: 'storage-gateway',
+    name: 'Storage Gateway (Go)',
+    type: 'backend',
+    port: 8082,
+    cwd: 'services/storage-gateway',
+    command: 'go run cmd/main.go',
+    desc: 'S3 MinIO file storage connector service'
   }
 ];
 
@@ -349,6 +367,19 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Restart All Active Processes
+  if (url === '/api/restart-all') {
+    addLog('system', 'Restarting all active app services...');
+    SERVICES.forEach(s => {
+      if (s.type !== 'database') {
+        restartService(s.id);
+      }
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ status: 'Restarting all services' }));
+    return;
+  }
+
   // Fallback 404
   res.writeHead(404, { 'Content-Type': 'text/plain' });
   res.end('Not Found');
@@ -399,17 +430,23 @@ function getHtmlContent() {
       color: var(--fg);
       font-family: 'Plus Jakarta Sans', sans-serif;
       min-height: 100vh;
-      padding: 2rem;
+      padding: 100px 2rem 2rem 2rem;
     }
 
     header {
-      max-width: 1400px;
-      margin: 0 auto 2rem auto;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      background: rgba(8, 10, 19, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--card-border);
+      padding: 1.25rem 2rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 1px solid var(--card-border);
-      padding-bottom: 1.5rem;
+      z-index: 1000;
     }
 
     h1 {
@@ -717,6 +754,8 @@ function getHtmlContent() {
     .svc-idp-backend { color: #6366f1; }
     .svc-customer-portal { color: #a855f7; }
     .svc-admin-dashboard { color: #06b6d4; }
+    .svc-payment-gateway { color: #10b981; }
+    .svc-storage-gateway { color: #fb923c; }
 
     /* Links bar */
     .links-bar {
@@ -761,6 +800,10 @@ function getHtmlContent() {
       <button class="btn-danger" onclick="stopAllServices()">
         <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/><path d="M5 5h6v6H5V5z"/></svg>
         Stop All Apps
+      </button>
+      <button class="btn-outline" onclick="restartAllServices()" style="border-color: #f59e0b; color: #f59e0b;">
+        <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/><path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/></svg>
+        Restart All Apps
       </button>
     </div>
   </header>
@@ -915,6 +958,11 @@ function getHtmlContent() {
     async function stopAllServices() {
       await fetch('/api/stop-all');
       setTimeout(loadStatus, 800);
+    }
+
+    async function restartAllServices() {
+      await fetch('/api/restart-all');
+      setTimeout(loadStatus, 1500);
     }
 
     async function runDockerCompose() {

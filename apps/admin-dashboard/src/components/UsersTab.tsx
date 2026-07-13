@@ -119,11 +119,12 @@ export function UsersTab({
             )}
 
             <Button
+              disabled={user.email === adminEmail}
               onClick={() => handleUnlockUser(user.id)}
               variant="outline"
               size="sm"
               className="h-7 text-[10px] font-bold border-border/60"
-              title="Reset Login Lockouts"
+              title={user.email === adminEmail ? "You cannot unlock your own active account" : "Reset Login Lockouts"}
             >
               Unlock
             </Button>

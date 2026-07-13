@@ -45,3 +45,15 @@ type UsageHit struct {
 	TotalHits  int64     `gorm:"not null;default:0"`
 	UpdatedAt  time.Time
 }
+
+// GatewayRoute represents dynamic routes managed by the Gateway
+type GatewayRoute struct {
+	ID           uint      `gorm:"primaryKey;autoIncrement"`
+	Prefix       string    `gorm:"uniqueIndex;not null;size:255"`
+	Target       string    `gorm:"not null;size:255"`
+	ServiceName  string    `gorm:"size:255"`
+	CanaryTarget string    `gorm:"size:255"`
+	CanaryWeight int       `gorm:"default:0"`
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}

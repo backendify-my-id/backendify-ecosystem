@@ -97,6 +97,19 @@ export function useAdminDashboard() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  // --- Confirmation ---
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmTitle, setConfirmTitle] = useState('');
+  const [confirmDesc, setConfirmDesc] = useState('');
+  const [confirmAction, setConfirmAction] = useState<(() => void) | null>(null);
+
+  const askConfirmation = (title: string, desc: string, action: () => void) => {
+    setConfirmTitle(title);
+    setConfirmDesc(desc);
+    setConfirmAction(() => action);
+    setConfirmOpen(true);
+  };
+
   // ---------------------------------------------------------------------------
   // Helpers: feedback reset + error toast
   // ---------------------------------------------------------------------------
@@ -175,7 +188,12 @@ export function useAdminDashboard() {
         if (!active) return;
         try {
           const data = JSON.parse(event.data);
-          if (data.requests !== undefined && data.sessions !== undefined) {
+          if (data.type === 'log') {
+            setTelemetryLogs(prev => [
+              { time: new Date().toLocaleTimeString(), service: data.service, msg: data.msg },
+              ...prev.slice(0, 50)
+            ]);
+          } else if (data.requests !== undefined && data.sessions !== undefined) {
             setLiveRequests(data.requests);
             setLiveWsConnections(data.sessions);
             setReqHistory(prev => {
@@ -407,17 +425,22 @@ export function useAdminDashboard() {
     }
   };
 
-  const handleDeleteClient = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this OIDC Client?')) return;
-    clearFeedback();
-    try {
-      await apiRequest(`${API_URL}/api/admin/clients/${id}`, token, { method: 'DELETE' });
-      setSuccessMsg('OIDC Client deleted.');
-      toast({ title: 'Client Deleted', description: 'OIDC Client deleted successfully.', variant: 'success' });
-      fetchClients(token);
-    } catch (err) {
-      handleError('Delete Failed', err);
-    }
+  const handleDeleteClient = (id: string) => {
+    askConfirmation(
+      'Delete OIDC Client',
+      'Are you sure you want to permanently delete this OIDC Client application? Redirect rules, client credentials, and access configuration will be immediately destroyed.',
+      async () => {
+        clearFeedback();
+        try {
+          await apiRequest(`${API_URL}/api/admin/clients/${id}`, token, { method: 'DELETE' });
+          setSuccessMsg('OIDC Client deleted.');
+          toast({ title: 'Client Deleted', description: 'OIDC Client deleted successfully.', variant: 'success' });
+          fetchClients(token);
+        } catch (err) {
+          handleError('Delete Failed', err);
+        }
+      }
+    );
   };
 
   const handleRegenerateSecret = async (id: string) => {
@@ -481,17 +504,22 @@ export function useAdminDashboard() {
     }
   };
 
-  const handleDeleteUser = async (userId: string) => {
-    if (!confirm('Are you sure you want to delete this user?')) return;
-    clearFeedback();
-    try {
-      await apiRequest(`${API_URL}/api/admin/users/${userId}`, token, { method: 'DELETE' });
-      setSuccessMsg('User deleted.');
-      toast({ title: 'User Deleted', description: 'User record deleted successfully.', variant: 'success' });
-      fetchUsers(token);
-    } catch (err) {
-      handleError('Delete Failed', err);
-    }
+  const handleDeleteUser = (userId: string) => {
+    askConfirmation(
+      'Delete User Account',
+      'Are you sure you want to permanently delete this user account from the identity directory? All active OIDC authorizations, roles, and profile data will be destroyed.',
+      async () => {
+        clearFeedback();
+        try {
+          await apiRequest(`${API_URL}/api/admin/users/${userId}`, token, { method: 'DELETE' });
+          setSuccessMsg('User deleted.');
+          toast({ title: 'User Deleted', description: 'User record deleted successfully.', variant: 'success' });
+          fetchUsers(token);
+        } catch (err) {
+          handleError('Delete Failed', err);
+        }
+      }
+    );
   };
 
   const handleAuditSearchSubmit = (e: React.FormEvent) => {
@@ -591,28 +619,40 @@ export function useAdminDashboard() {
     }
   };
 
-  const handleRevokeSession = async (sessId: string) => {
-    clearFeedback();
-    try {
-      await apiRequest(`${API_URL}/api/profile/sessions/${sessId}`, token, { method: 'DELETE' });
-      setSuccessMsg('Session successfully revoked.');
-      toast({ title: 'Session Revoked', description: 'Selected user session terminated.', variant: 'success' });
-      fetchAdminSessions(token);
-    } catch (err) {
-      handleError('Session Revocation Failed', err);
-    }
+  const handleRevokeSession = (sessId: string) => {
+    askConfirmation(
+      'Revoke User Session',
+      'Are you sure you want to terminate this user session? The device using this session will be logged out and required to re-authenticate.',
+      async () => {
+        clearFeedback();
+        try {
+          await apiRequest(`${API_URL}/api/profile/sessions/${sessId}`, token, { method: 'DELETE' });
+          setSuccessMsg('Session successfully revoked.');
+          toast({ title: 'Session Revoked', description: 'Selected user session terminated.', variant: 'success' });
+          fetchAdminSessions(token);
+        } catch (err) {
+          handleError('Session Revocation Failed', err);
+        }
+      }
+    );
   };
 
-  const handleRevokeAllOtherSessions = async () => {
-    clearFeedback();
-    try {
-      await apiRequest(`${API_URL}/api/profile/sessions`, token, { method: 'DELETE' });
-      setSuccessMsg('All other sessions revoked.');
-      toast({ title: 'Sessions Revoked', description: 'All other active sessions terminated.', variant: 'success' });
-      fetchAdminSessions(token);
-    } catch (err) {
-      handleError('Revocation Failed', err);
-    }
+  const handleRevokeAllOtherSessions = () => {
+    askConfirmation(
+      'Revoke All Other Sessions',
+      'Are you sure you want to terminate all other active admin sessions? All other logged-in devices will be signed out immediately.',
+      async () => {
+        clearFeedback();
+        try {
+          await apiRequest(`${API_URL}/api/profile/sessions`, token, { method: 'DELETE' });
+          setSuccessMsg('All other sessions revoked.');
+          toast({ title: 'Sessions Revoked', description: 'All other active sessions terminated.', variant: 'success' });
+          fetchAdminSessions(token);
+        } catch (err) {
+          handleError('Revocation Failed', err);
+        }
+      }
+    );
   };
 
   // Helper to extract session ID (sid) from current JWT token
@@ -660,6 +700,7 @@ export function useAdminDashboard() {
     notifications, loadingNotifications,
     profile, sessions, loadingProfile,
     mfaSecret, mfaUrl, mfaVerificationCode, setMfaVerificationCode, mfaSetupVisible,
+    confirmOpen, setConfirmOpen, confirmTitle, confirmDesc, confirmAction, askConfirmation,
     handleAdminLogin, handleAdminLogout,
     handleCreateClient, handleDeleteClient, handleRegenerateSecret,
     handleUpdateUserStatus, handleUpdateUserRole, handleUnlockUser, handleDeleteUser,

@@ -14,9 +14,14 @@ import {
   Label,
   Badge,
   useToast,
-  Banner
+  Banner,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription
 } from '@monorepo/ui';
-import { Shield, HardDrive, CreditCard, CheckCircle2, User, Key, Trash2, Power } from 'lucide-react';
+import { Shield, HardDrive, CreditCard, CheckCircle2, User, Key, Trash2, Power, ShieldAlert } from 'lucide-react';
 import { API_URL } from '@/lib/api';
 
 interface ProfileData {
@@ -67,6 +72,19 @@ export default function DashboardPage() {
   // Feedbacks
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  // Confirmation Modal States
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmTitle, setConfirmTitle] = useState('');
+  const [confirmDesc, setConfirmDesc] = useState('');
+  const [confirmAction, setConfirmAction] = useState<(() => void) | null>(null);
+
+  const askConfirmation = (title: string, desc: string, action: () => void) => {
+    setConfirmTitle(title);
+    setConfirmDesc(desc);
+    setConfirmAction(() => action);
+    setConfirmOpen(true);
+  };
 
   useEffect(() => {
     const savedToken = localStorage.getItem('token');
@@ -120,47 +138,59 @@ export default function DashboardPage() {
   };
 
   // Revoke specific session
-  const handleRevokeSession = async (sessId: string) => {
-    try {
-      const res = await fetch(`${API_URL}/api/profile/sessions/${sessId}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) {
-        setSuccessMsg('Session successfully revoked');
-        toast({ title: 'Session Revoked', description: 'Selected user session revoked successfully.', variant: 'success' });
-        fetchUserData(token);
-      } else {
-        const result = await res.json();
-        setErrorMsg(result.message || 'Failed to revoke session');
-        toast({ title: 'Error', description: result.message || 'Failed to revoke session.', variant: 'destructive' });
+  const handleRevokeSession = (sessId: string) => {
+    askConfirmation(
+      'Revoke User Session',
+      'Are you sure you want to terminate this user session? The device using this session will be logged out and required to re-authenticate.',
+      async () => {
+        try {
+          const res = await fetch(`${API_URL}/api/profile/sessions/${sessId}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          if (res.ok) {
+            setSuccessMsg('Session successfully revoked');
+            toast({ title: 'Session Revoked', description: 'Selected user session revoked successfully.', variant: 'success' });
+            fetchUserData(token);
+          } else {
+            const result = await res.json();
+            setErrorMsg(result.message || 'Failed to revoke session');
+            toast({ title: 'Error', description: result.message || 'Failed to revoke session.', variant: 'destructive' });
+          }
+        } catch (err) {
+          setErrorMsg('Failed to connect to backend');
+          toast({ title: 'Connection Error', description: 'Failed to connect to authentication server.', variant: 'destructive' });
+        }
       }
-    } catch (err) {
-      setErrorMsg('Failed to connect to backend');
-      toast({ title: 'Connection Error', description: 'Failed to connect to authentication server.', variant: 'destructive' });
-    }
+    );
   };
 
   // Revoke all other sessions
-  const handleRevokeAllOtherSessions = async () => {
-    try {
-      const res = await fetch(API_URL + '/api/profile/sessions', {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) {
-        setSuccessMsg('All other sessions revoked successfully.');
-        toast({ title: 'Sessions Revoked', description: 'All other active sessions revoked.', variant: 'success' });
-        fetchUserData(token);
-      } else {
-        const result = await res.json();
-        setErrorMsg(result.message || 'Failed to revoke other sessions');
-        toast({ title: 'Error', description: result.message || 'Failed to revoke sessions.', variant: 'destructive' });
+  const handleRevokeAllOtherSessions = () => {
+    askConfirmation(
+      'Revoke All Other Sessions',
+      'Are you sure you want to terminate all other active user sessions? All other logged-in devices will be signed out immediately.',
+      async () => {
+        try {
+          const res = await fetch(API_URL + '/api/profile/sessions', {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          if (res.ok) {
+            setSuccessMsg('All other sessions revoked successfully.');
+            toast({ title: 'Sessions Revoked', description: 'All other active sessions revoked.', variant: 'success' });
+            fetchUserData(token);
+          } else {
+            const result = await res.json();
+            setErrorMsg(result.message || 'Failed to revoke other sessions');
+            toast({ title: 'Error', description: result.message || 'Failed to revoke sessions.', variant: 'destructive' });
+          }
+        } catch (err) {
+          setErrorMsg('Failed to connect to backend');
+          toast({ title: 'Connection Error', description: 'Failed to connect to authentication server.', variant: 'destructive' });
+        }
       }
-    } catch (err) {
-      setErrorMsg('Failed to connect to backend');
-      toast({ title: 'Connection Error', description: 'Failed to connect to authentication server.', variant: 'destructive' });
-    }
+    );
   };
 
   // MFA Setup Actions
@@ -516,6 +546,38 @@ export default function DashboardPage() {
           </Card>
         </div>
       </div>
+
+      {/* Dynamic Confirmation Dialog Modal */}
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogHeader>
+          <DialogTitle className="text-foreground flex items-center gap-2">
+            <ShieldAlert className="h-5 w-5 text-rose-500" />
+            {confirmTitle}
+          </DialogTitle>
+          <DialogDescription className="text-muted-foreground text-xs leading-relaxed mt-2">
+            {confirmDesc}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogContent className="space-y-0 flex justify-end gap-3 pt-4 border-t border-border/20">
+          <Button
+            variant="outline"
+            onClick={() => setConfirmOpen(false)}
+            className="text-xs font-semibold hover:bg-muted/10 text-foreground"
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              if (confirmAction) confirmAction();
+              setConfirmOpen(false);
+            }}
+            className="text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white"
+          >
+            Confirm
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

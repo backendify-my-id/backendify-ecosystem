@@ -1,12 +1,14 @@
 package delivery
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"math/rand"
 	"sync"
 	"time"
 
+	"backendify-ecosystem/services/identity-provider/internal/config"
 	"github.com/gofiber/contrib/v3/websocket"
 )
 
@@ -17,6 +19,13 @@ type TelemetryPayload struct {
 
 type WsClient struct {
 	Conn *websocket.Conn
+	mu   sync.Mutex
+}
+
+func (c *WsClient) Write(messageType int, data []byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Conn.WriteMessage(messageType, data)
 }
 
 type WsHub struct {
@@ -39,6 +48,34 @@ func init() {
 func (h *WsHub) Run() {
 	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
+
+	// Subscribe to Redis Pub/Sub for API Gateway logs
+	if config.RedisClient != nil {
+		go func() {
+			pubsub := config.RedisClient.Subscribe(context.Background(), "gateway:logs")
+			defer pubsub.Close()
+
+			ch := pubsub.Channel()
+			for msg := range ch {
+				h.mu.Lock()
+				sessionsCount := len(h.clients)
+				if sessionsCount > 0 {
+					payload := map[string]interface{}{
+						"type":    "log",
+						"service": "gateway",
+						"msg":     msg.Payload,
+					}
+					bytes, err := json.Marshal(payload)
+					if err == nil {
+						for client := range h.clients {
+							_ = client.Write(websocket.TextMessage, bytes)
+						}
+					}
+				}
+				h.mu.Unlock()
+			}
+		}()
+	}
 
 	// Seed random
 	rSource := rand.NewSource(time.Now().UnixNano())
@@ -75,7 +112,7 @@ func (h *WsHub) Run() {
 				bytes, err := json.Marshal(payload)
 				if err == nil {
 					for client := range h.clients {
-						err := client.Conn.WriteMessage(websocket.TextMessage, bytes)
+						err := client.Write(websocket.TextMessage, bytes)
 						if err != nil {
 							log.Printf("WebSocket write error: %v", err)
 							go func(c *WsClient) {

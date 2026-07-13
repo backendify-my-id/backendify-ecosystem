@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeft,
+  Shield,
 } from 'lucide-react';
 import { TabType } from '../types';
 
@@ -30,6 +31,7 @@ export function DashboardSidebar({
     { label: 'OIDC Clients',   icon: Key,             onClick: () => setActiveTab('clients'),   isActive: activeTab === 'clients'   },
     { label: 'User Directory', icon: Users,            onClick: () => setActiveTab('users'),     isActive: activeTab === 'users'     },
     { label: 'Security Audit', icon: FileSpreadsheet,  onClick: () => setActiveTab('audit_logs'),isActive: activeTab === 'audit_logs'},
+    { label: 'Gateway Security', icon: Shield,         onClick: () => setActiveTab('gateway'),   isActive: activeTab === 'gateway'   },
   ];
 
   const sidebarLogo = (

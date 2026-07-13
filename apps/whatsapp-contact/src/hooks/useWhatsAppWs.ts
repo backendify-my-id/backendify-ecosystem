@@ -8,11 +8,22 @@ interface WsMessage {
   result?: any;
 }
 
-export function useWhatsAppWs(onMessage: (msg: WsMessage) => void) {
+export function useWhatsAppWs(onMessage: (msg: WsMessage) => void, deviceId: string | null) {
   const wsRef = useRef<WebSocket | null>(null);
+  const latestOnMessage = useRef(onMessage);
+
+  // Keep ref up to date on every render
+  useEffect(() => {
+    latestOnMessage.current = onMessage;
+  });
 
   useEffect(() => {
-    const wsUrl = 'ws://localhost:8610/ws';
+    if (!deviceId) {
+      return;
+    }
+
+    const apiHubUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8610';
+    const wsUrl = `${apiHubUrl.replace(/^http/, 'ws')}/ws?device_id=${encodeURIComponent(deviceId)}`;
     let socket: WebSocket;
 
     function connect() {
@@ -21,14 +32,14 @@ export function useWhatsAppWs(onMessage: (msg: WsMessage) => void) {
       wsRef.current = socket;
 
       socket.onopen = () => {
-        console.log('Successfully connected to WACM WebSocket Hub');
+        console.log('Successfully connected to WACM WebSocket Hub for device:', deviceId);
       };
 
       socket.onmessage = (event) => {
         try {
           const data: WsMessage = JSON.parse(event.data);
           console.log('WACM WebSocket event:', data);
-          onMessage(data);
+          latestOnMessage.current(data);
         } catch (err) {
           console.error('Failed to parse WS payload:', err);
         }
@@ -49,10 +60,12 @@ export function useWhatsAppWs(onMessage: (msg: WsMessage) => void) {
 
     return () => {
       if (socket) {
+        socket.onclose = null;
+        socket.onerror = null;
         socket.close();
       }
     };
-  }, [onMessage]);
+  }, [deviceId]);
 
   const send = (code: string, result?: any) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {

@@ -42,7 +42,10 @@ func main() {
 	// 3. Initialize Gateway Router
 	gwRouter := router.NewGatewayRouter(log)
 
-	// 4. Chain Middlewares in reverse execution order (outermost to innermost)
+	// 4. Start Background Health Probe (checks /health on all routes every 30s)
+	gwRouter.StartHealthProbe(30 * time.Second)
+
+	// 5. Chain Middlewares in reverse execution order (outermost to innermost)
 	var handler http.Handler = gwRouter
 	handler = middleware.QuotaMiddleware(log, handler)
 	handler = middleware.RateLimitMiddleware(log, handler)
@@ -50,6 +53,7 @@ func main() {
 	handler = middleware.AuthMiddleware(log, handler)
 	handler = middleware.SecurityGuardMiddleware(log, handler)
 	handler = middleware.LoggingAndTraceIDMiddleware(log, handler)
+	handler = middleware.CorsMiddleware(handler)
 
 	// Start server
 	serverAddr := fmt.Sprintf(":%s", port)

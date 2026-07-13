@@ -3,6 +3,7 @@ package router
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"math/rand"
 	"net/http"
 	"net/http/httputil"
@@ -48,7 +49,7 @@ type GatewayRouter struct {
 	routes          []RouteConfig
 	circuitBreakers map[string]*CircuitBreaker
 	consulClient    *api.Client
-	mu              sync.Mutex
+	mu              sync.RWMutex
 }
 
 func NewGatewayRouter(log *logger.Logger) *GatewayRouter {
@@ -61,22 +62,13 @@ func NewGatewayRouter(log *logger.Logger) *GatewayRouter {
 	}
 
 	gr := &GatewayRouter{
-		log:          log,
-		consulClient: cClient,
-		routes: []RouteConfig{
-			{Prefix: "/api/auth", Target: "http://localhost:8600", ServiceName: "identity-provider", CanaryWeight: 0},
-			{Prefix: "/api/payment", Target: "http://localhost:8083", ServiceName: "payment-gateway", CanaryWeight: 0},
-			{Prefix: "/api/storage", Target: "http://localhost:8082", ServiceName: "storage-gateway", CanaryWeight: 0},
-		},
+		log:             log,
+		consulClient:    cClient,
+		routes:          []RouteConfig{},
 		circuitBreakers: make(map[string]*CircuitBreaker),
 	}
 
-	for _, route := range gr.routes {
-		gr.circuitBreakers[route.Prefix] = &CircuitBreaker{
-			state:           StateClosed,
-			lastStateChange: time.Now(),
-		}
-	}
+	gr.LoadRoutes()
 
 	return gr
 }
@@ -97,6 +89,86 @@ func (gr *GatewayRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Route Gateway Admin APIs
+	if strings.HasPrefix(r.URL.Path, "/api/gateway/") {
+		role := r.Header.Get("X-Consumer-Role")
+		if role != "admin" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			w.Write([]byte(`{"error": "Forbidden: Admin access required"}`))
+			return
+		}
+
+		if r.URL.Path == "/api/gateway/circuit-breakers" && r.Method == http.MethodGet {
+			gr.handleGetCircuitBreakers(w, r)
+			return
+		}
+		if r.URL.Path == "/api/gateway/routes" {
+			if r.Method == http.MethodGet {
+				gr.handleGetRoutes(w, r)
+				return
+			}
+			if r.Method == http.MethodPost {
+				gr.handlePostRoute(w, r)
+				return
+			}
+			if r.Method == http.MethodDelete {
+				gr.handleDeleteRoute(w, r)
+				return
+			}
+		}
+		if r.URL.Path == "/api/gateway/firewall" {
+			if r.Method == http.MethodGet {
+				gr.handleGetFirewall(w, r)
+				return
+			}
+			if r.Method == http.MethodPost {
+				gr.handlePostFirewall(w, r)
+				return
+			}
+			if r.Method == http.MethodDelete {
+				gr.handleDeleteFirewall(w, r)
+				return
+			}
+		}
+		if r.URL.Path == "/api/gateway/consumers" {
+			if r.Method == http.MethodGet {
+				gr.handleGetConsumers(w, r)
+				return
+			}
+			if r.Method == http.MethodPost {
+				gr.handlePostConsumer(w, r)
+				return
+			}
+			if r.Method == http.MethodDelete {
+				gr.handleDeleteConsumer(w, r)
+				return
+			}
+		}
+		if r.URL.Path == "/api/gateway/keys" {
+			if r.Method == http.MethodPost {
+				gr.handlePostAPIKey(w, r)
+				return
+			}
+			if r.Method == http.MethodDelete {
+				gr.handleDeleteAPIKey(w, r)
+				return
+			}
+		}
+		if r.URL.Path == "/api/gateway/usage" && r.Method == http.MethodGet {
+			gr.handleGetConsumerUsage(w, r)
+			return
+		}
+		if r.URL.Path == "/api/gateway/transactions" && r.Method == http.MethodGet {
+			gr.handleGetTransactions(w, r)
+			return
+		}
+		if r.URL.Path == "/api/gateway/storage/objects" && r.Method == http.MethodGet {
+			gr.handleGetStorageObjects(w, r)
+			return
+		}
+	}
+
 	// Route Developer Portal UI & API endpoints
 	if strings.HasPrefix(r.URL.Path, "/portal") {
 		gr.handlePortal(w, r)
@@ -104,7 +176,12 @@ func (gr *GatewayRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Match and Proxy Route
-	for _, route := range gr.routes {
+	gr.mu.RLock()
+	routes := make([]RouteConfig, len(gr.routes))
+	copy(routes, gr.routes)
+	gr.mu.RUnlock()
+
+	for _, route := range routes {
 		if strings.HasPrefix(r.URL.Path, route.Prefix) {
 			gr.proxyRequest(w, r, route)
 			return
@@ -118,7 +195,22 @@ func (gr *GatewayRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (gr *GatewayRouter) proxyRequest(w http.ResponseWriter, r *http.Request, route RouteConfig) {
-	cb := gr.circuitBreakers[route.Prefix]
+	gr.mu.RLock()
+	cb, exists := gr.circuitBreakers[route.Prefix]
+	gr.mu.RUnlock()
+
+	if !exists || cb == nil {
+		gr.mu.Lock()
+		cb, exists = gr.circuitBreakers[route.Prefix]
+		if !exists || cb == nil {
+			cb = &CircuitBreaker{
+				state:           StateClosed,
+				lastStateChange: time.Now(),
+			}
+			gr.circuitBreakers[route.Prefix] = cb
+		}
+		gr.mu.Unlock()
+	}
 
 	// 1. Evaluate Circuit Breaker State
 	cb.mu.Lock()
@@ -172,7 +264,16 @@ func (gr *GatewayRouter) proxyRequest(w http.ResponseWriter, r *http.Request, ro
 	proxy.Director = func(req *http.Request) {
 		originalDirector(req)
 		if route.Prefix == "/api/auth" {
-			req.URL.Path = strings.Replace(req.URL.Path, "/api/auth", "/api", 1)
+			if strings.HasPrefix(req.URL.Path, "/api/auth/api") {
+				req.URL.Path = strings.Replace(req.URL.Path, "/api/auth/api", "/api", 1)
+			} else if strings.HasPrefix(req.URL.Path, "/api/auth/ws") {
+				req.URL.Path = strings.Replace(req.URL.Path, "/api/auth/ws", "/ws", 1)
+			} else {
+				req.URL.Path = strings.Replace(req.URL.Path, "/api/auth", "/api", 1)
+			}
+		}
+		if route.Prefix == "/api/whatsapp" {
+			req.URL.Path = strings.Replace(req.URL.Path, "/api/whatsapp", "", 1)
 		}
 	}
 
@@ -192,7 +293,12 @@ func (gr *GatewayRouter) proxyRequest(w http.ResponseWriter, r *http.Request, ro
 		resp.Header.Set("X-Content-Type-Options", "nosniff")
 		resp.Header.Set("X-Frame-Options", "DENY")
 		resp.Header.Set("X-XSS-Protection", "1; mode=block")
-		resp.Header.Set("Content-Security-Policy", "default-src 'self'")
+		
+		// Inject CSP only for HTML pages to avoid breaking browser media viewer inline styles for raw assets
+		cType := resp.Header.Get("Content-Type")
+		if strings.Contains(strings.ToLower(cType), "text/html") {
+			resp.Header.Set("Content-Security-Policy", "default-src 'self'")
+		}
 
 		// Circuit Breaker: Track request successes
 		cb.mu.Lock()
@@ -242,6 +348,85 @@ func (gr *GatewayRouter) evaluateCircuitBreakerFailure(prefix string, cb *Circui
 			gr.log.Error("CRITICAL: Circuit breaker for prefix %s transitioned to OPEN due to high failure rate.", prefix)
 		}
 	}
+}
+
+// -------------------------------------------------------------
+// BACKGROUND HEALTH PROBE
+// -------------------------------------------------------------
+
+// StartHealthProbe launches a goroutine that periodically sends GET /health
+// to every registered backend target. Results update circuit breaker counters
+// so the circuit state is always fresh even without real user traffic.
+func (gr *GatewayRouter) StartHealthProbe(interval time.Duration) {
+	go func() {
+		client := &http.Client{Timeout: 5 * time.Second}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+
+		gr.log.Info("[HealthProbe] Background health probe started (interval: %s)", interval)
+
+		for range ticker.C {
+			gr.mu.RLock()
+			routes := make([]RouteConfig, len(gr.routes))
+			copy(routes, gr.routes)
+			gr.mu.RUnlock()
+
+			for _, route := range routes {
+				route := route // capture loop var for goroutine
+
+				go func() {
+					healthURL := strings.TrimRight(route.Target, "/") + "/health"
+					resp, err := client.Get(healthURL)
+
+					// Retrieve or create circuit breaker for this route
+					gr.mu.RLock()
+					cb, exists := gr.circuitBreakers[route.Prefix]
+					gr.mu.RUnlock()
+
+					if !exists || cb == nil {
+						gr.mu.Lock()
+						cb, exists = gr.circuitBreakers[route.Prefix]
+						if !exists || cb == nil {
+							cb = &CircuitBreaker{
+								state:           StateClosed,
+								lastStateChange: time.Now(),
+							}
+							gr.circuitBreakers[route.Prefix] = cb
+						}
+						gr.mu.Unlock()
+					}
+
+					cb.mu.Lock()
+					defer cb.mu.Unlock()
+
+					if err != nil || (resp != nil && resp.StatusCode >= 500) {
+						// Health check failed
+						cb.failureCount++
+						gr.log.Warn("[HealthProbe] %s → %s UNHEALTHY (failure #%d)", route.Prefix, healthURL, cb.failureCount)
+						gr.evaluateCircuitBreakerFailure(route.Prefix, cb)
+					} else {
+						// Health check passed
+						cb.successCount++
+						if cb.state == StateHalfOpen {
+							cb.state = StateClosed
+							cb.failureCount = 0
+							cb.lastStateChange = time.Now()
+							gr.log.Info("[HealthProbe] %s recovered → CLOSED", route.Prefix)
+						} else if cb.state == StateOpen {
+							// Transition to HALF-OPEN for next probe cycle
+							cb.state = StateHalfOpen
+							cb.lastStateChange = time.Now()
+							gr.log.Info("[HealthProbe] %s transitioning → HALF-OPEN", route.Prefix)
+						}
+					}
+
+					if resp != nil {
+						resp.Body.Close()
+					}
+				}()
+			}
+		}
+	}()
 }
 
 // -------------------------------------------------------------
@@ -299,9 +484,32 @@ func (gr *GatewayRouter) handleRegisterDeveloper(w http.ResponseWriter, r *http.
 		Tier:  body.Tier,
 	}
 
+	var existing models.Consumer
+	err := db.DB.Where("email = ?", body.Email).First(&existing).Error
+	if err == nil {
+		// Update existing tier
+		existing.Tier = body.Tier
+		db.DB.Save(&existing)
+
+		// Sync keys to Redis
+		var keys []models.APIKey
+		db.DB.Where("consumer_id = ? AND is_active = ?", existing.ID, true).Find(&keys)
+		for _, k := range keys {
+			db.SyncAPIKeyToRedis(k.Key, existing.ID, existing.Tier, k.Scopes, true)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"message":  "Subscription tier updated successfully",
+			"consumer": existing,
+		})
+		return
+	}
+
 	if err := db.DB.Create(&consumer).Error; err != nil {
-		w.WriteHeader(http.StatusConflict)
-		w.Write([]byte(`{"error": "Email address already registered"}`))
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
 
@@ -1022,4 +1230,542 @@ func (gr *GatewayRouter) servePortalUI(w http.ResponseWriter, r *http.Request) {
 </html>`
 
 	w.Write([]byte(uiTemplate))
+}
+
+func (gr *GatewayRouter) handleGetCircuitBreakers(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	type cbInfo struct {
+		Prefix          string    `json:"prefix"`
+		State           string    `json:"state"`
+		FailureCount    int       `json:"failure_count"`
+		SuccessCount    int       `json:"success_count"`
+		LastStateChange time.Time `json:"last_state_change"`
+	}
+
+	gr.mu.RLock()
+	defer gr.mu.RUnlock()
+
+	var data []cbInfo
+	for prefix, cb := range gr.circuitBreakers {
+		cb.mu.RLock()
+		data = append(data, cbInfo{
+			Prefix:          prefix,
+			State:           string(cb.state),
+			FailureCount:    cb.failureCount,
+			SuccessCount:    cb.successCount,
+			LastStateChange: cb.lastStateChange,
+		})
+		cb.mu.RUnlock()
+	}
+
+	if data == nil {
+		data = []cbInfo{}
+	}
+
+	json.NewEncoder(w).Encode(data)
+}
+
+func (gr *GatewayRouter) handleGetFirewall(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.Redis == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Redis not initialized"}`))
+		return
+	}
+
+	ips, err := db.Redis.SMembers(r.Context(), "blocklist:ips").Result()
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	if ips == nil {
+		ips = []string{}
+	}
+
+	json.NewEncoder(w).Encode(ips)
+}
+
+func (gr *GatewayRouter) handlePostFirewall(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.Redis == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Redis not initialized"}`))
+		return
+	}
+
+	var payload struct {
+		IP string `json:"ip"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "Invalid request payload"}`))
+		return
+	}
+
+	payload.IP = strings.TrimSpace(payload.IP)
+	if payload.IP == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "IP address cannot be empty"}`))
+		return
+	}
+
+	ctx := r.Context()
+	
+	// Add to blocklist
+	err1 := db.Redis.Set(ctx, "blocklist:ip:"+payload.IP, "blocked", 0).Err()
+	err2 := db.Redis.SAdd(ctx, "blocklist:ips", payload.IP).Err()
+
+	if err1 != nil || err2 != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Failed to block IP in Redis"}`))
+		return
+	}
+
+	gr.log.Info("IP %s manually blocked by Admin", payload.IP)
+	w.WriteHeader(http.StatusCreated)
+	w.Write([]byte(`{"success": true, "message": "IP address successfully blocked"}`))
+}
+
+func (gr *GatewayRouter) handleDeleteFirewall(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.Redis == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Redis not initialized"}`))
+		return
+	}
+
+	ip := r.URL.Query().Get("ip")
+	ip = strings.TrimSpace(ip)
+	if ip == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "IP parameter is required"}`))
+		return
+	}
+
+	ctx := r.Context()
+
+	// Remove from blocklist
+	err1 := db.Redis.Del(ctx, "blocklist:ip:"+ip).Err()
+	err2 := db.Redis.SRem(ctx, "blocklist:ips", ip).Err()
+
+	if err1 != nil || err2 != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Failed to unblock IP in Redis"}`))
+		return
+	}
+
+	gr.log.Info("IP %s manually unblocked by Admin", ip)
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(`{"success": true, "message": "IP address successfully unblocked"}`))
+}
+
+func (gr *GatewayRouter) LoadRoutes() {
+	gr.mu.Lock()
+	defer gr.mu.Unlock()
+
+	if db.DB == nil {
+		gr.log.Warn("Database not initialized, loading default hardcoded routes")
+		gr.routes = []RouteConfig{
+			{Prefix: "/api/auth", Target: "http://localhost:8600", ServiceName: "identity-provider", CanaryWeight: 0},
+			{Prefix: "/api/payment", Target: "http://localhost:8083", ServiceName: "payment-gateway", CanaryWeight: 0},
+			{Prefix: "/api/storage", Target: "http://localhost:8082", ServiceName: "storage-gateway", CanaryWeight: 0},
+			{Prefix: "/api/whatsapp", Target: "http://localhost:8610", ServiceName: "go-whatsapp", CanaryWeight: 0},
+		}
+	} else {
+		var dbRoutes []models.GatewayRoute
+		if err := db.DB.Find(&dbRoutes).Error; err != nil {
+			gr.log.Error("Failed to fetch gateway routes from DB: %v", err)
+		} else {
+			var newRoutes []RouteConfig
+			for _, r := range dbRoutes {
+				newRoutes = append(newRoutes, RouteConfig{
+					Prefix:       r.Prefix,
+					Target:       r.Target,
+					ServiceName:  r.ServiceName,
+					CanaryTarget: r.CanaryTarget,
+					CanaryWeight: r.CanaryWeight,
+				})
+			}
+			gr.routes = newRoutes
+		}
+	}
+
+	// Dynamic update of circuit breakers (without clearing existing ones' states)
+	for _, route := range gr.routes {
+		if _, exists := gr.circuitBreakers[route.Prefix]; !exists {
+			gr.circuitBreakers[route.Prefix] = &CircuitBreaker{
+				state:           StateClosed,
+				lastStateChange: time.Now(),
+			}
+		}
+	}
+}
+
+func (gr *GatewayRouter) handleGetRoutes(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.DB == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Database not initialized"}`))
+		return
+	}
+
+	var dbRoutes []models.GatewayRoute
+	if err := db.DB.Order("prefix ASC").Find(&dbRoutes).Error; err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	json.NewEncoder(w).Encode(dbRoutes)
+}
+
+func (gr *GatewayRouter) handlePostRoute(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.DB == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Database not initialized"}`))
+		return
+	}
+
+	var payload models.GatewayRoute
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "Invalid request payload"}`))
+		return
+	}
+
+	payload.Prefix = strings.TrimSpace(payload.Prefix)
+	payload.Target = strings.TrimSpace(payload.Target)
+
+	if payload.Prefix == "" || payload.Target == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "Prefix and Target cannot be empty"}`))
+		return
+	}
+
+	var existing models.GatewayRoute
+	err := db.DB.Where("prefix = ?", payload.Prefix).First(&existing).Error
+	if err == nil {
+		// Update existing
+		existing.Target = payload.Target
+		existing.ServiceName = payload.ServiceName
+		existing.CanaryTarget = payload.CanaryTarget
+		existing.CanaryWeight = payload.CanaryWeight
+		if errSave := db.DB.Save(&existing).Error; errSave != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(map[string]string{"error": errSave.Error()})
+			return
+		}
+	} else {
+		// Create new
+		if errCreate := db.DB.Create(&payload).Error; errCreate != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(map[string]string{"error": errCreate.Error()})
+			return
+		}
+	}
+
+	// Reload routes
+	gr.LoadRoutes()
+
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(`{"success": true, "message": "Gateway route saved and applied"}`))
+}
+
+func (gr *GatewayRouter) handleDeleteRoute(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.DB == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Database not initialized"}`))
+		return
+	}
+
+	prefix := r.URL.Query().Get("prefix")
+	prefix = strings.TrimSpace(prefix)
+	if prefix == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "Prefix parameter is required"}`))
+		return
+	}
+
+	if err := db.DB.Where("prefix = ?", prefix).Delete(&models.GatewayRoute{}).Error; err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	// Reload routes
+	gr.LoadRoutes()
+
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(`{"success": true, "message": "Gateway route deleted and applied"}`))
+}
+
+func (gr *GatewayRouter) handleGetConsumers(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.DB == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Database not initialized"}`))
+		return
+	}
+
+	var consumers []models.Consumer
+	if err := db.DB.Preload("APIKeys").Order("created_at DESC").Find(&consumers).Error; err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	if consumers == nil {
+		consumers = []models.Consumer{}
+	}
+
+	json.NewEncoder(w).Encode(consumers)
+}
+
+func (gr *GatewayRouter) handlePostConsumer(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.DB == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Database not initialized"}`))
+		return
+	}
+
+	var body struct {
+		Email string `json:"email"`
+		Tier  string `json:"tier"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Email == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "Invalid request body"}`))
+		return
+	}
+
+	body.Tier = strings.ToLower(strings.TrimSpace(body.Tier))
+	if body.Tier == "" {
+		body.Tier = "free"
+	}
+
+	if body.Tier != "free" && body.Tier != "pro" && body.Tier != "enterprise" {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "Invalid subscription tier. Must be free, pro, or enterprise"}`))
+		return
+	}
+
+	var consumer models.Consumer
+	err := db.DB.Where("email = ?", body.Email).First(&consumer).Error
+	if err == nil {
+		// Update existing tier
+		consumer.Tier = body.Tier
+		db.DB.Save(&consumer)
+		
+		// Re-sync all of their active keys to Redis with the new tier
+		var keys []models.APIKey
+		db.DB.Where("consumer_id = ? AND is_active = ?", consumer.ID, true).Find(&keys)
+		for _, k := range keys {
+			db.SyncAPIKeyToRedis(k.Key, consumer.ID, consumer.Tier, k.Scopes, true)
+		}
+	} else {
+		// Create new
+		consumer = models.Consumer{
+			Email: body.Email,
+			Tier:  body.Tier,
+		}
+		if errCreate := db.DB.Create(&consumer).Error; errCreate != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(map[string]string{"error": errCreate.Error()})
+			return
+		}
+	}
+
+	json.NewEncoder(w).Encode(consumer)
+}
+
+func (gr *GatewayRouter) handleDeleteConsumer(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.DB == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Database not initialized"}`))
+		return
+	}
+
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "id parameter is required"}`))
+		return
+	}
+
+	// Find active keys to revoke from Redis first
+	var keys []models.APIKey
+	db.DB.Where("consumer_id = ?", id).Find(&keys)
+	for _, k := range keys {
+		db.SyncAPIKeyToRedis(k.Key, id, "", "", false)
+	}
+
+	// Delete keys and consumer
+	db.DB.Where("consumer_id = ?", id).Delete(&models.APIKey{})
+	if err := db.DB.Delete(&models.Consumer{}, "id = ?", id).Error; err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	w.Write([]byte(`{"success": true, "message": "Consumer and keys successfully deleted"}`))
+}
+
+func (gr *GatewayRouter) handlePostAPIKey(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.DB == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Database not initialized"}`))
+		return
+	}
+
+	var body struct {
+		ConsumerID string `json:"consumer_id"`
+		Scopes     string `json:"scopes"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ConsumerID == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "Invalid request body"}`))
+		return
+	}
+
+	var consumer models.Consumer
+	if err := db.DB.First(&consumer, "id = ?", body.ConsumerID).Error; err != nil {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error": "Consumer not found"}`))
+		return
+	}
+
+	if body.Scopes == "" {
+		body.Scopes = "*"
+	}
+
+	// Generate secure random key prefix
+	newKey := fmt.Sprintf("bk_%s_%s", consumer.Tier, uuid.New().String())
+	apiKey := models.APIKey{
+		Key:        newKey,
+		ConsumerID: consumer.ID,
+		IsActive:   true,
+		Scopes:     body.Scopes,
+	}
+
+	if err := db.DB.Create(&apiKey).Error; err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	// Sync to Redis
+	db.SyncAPIKeyToRedis(newKey, consumer.ID, consumer.Tier, apiKey.Scopes, true)
+
+	json.NewEncoder(w).Encode(apiKey)
+}
+
+func (gr *GatewayRouter) handleDeleteAPIKey(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.DB == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Database not initialized"}`))
+		return
+	}
+
+	key := r.URL.Query().Get("key")
+	if key == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "key parameter is required"}`))
+		return
+	}
+
+	var apiKey models.APIKey
+	if err := db.DB.First(&apiKey, "key = ?", key).Error; err != nil {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error": "API Key not found"}`))
+		return
+	}
+
+	// Revoke from Redis
+	db.SyncAPIKeyToRedis(key, apiKey.ConsumerID, "", "", false)
+
+	// Delete from DB
+	db.DB.Delete(&apiKey)
+
+	w.Write([]byte(`{"success": true, "message": "API Key successfully revoked"}`))
+}
+
+func (gr *GatewayRouter) handleGetConsumerUsage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	if db.Redis == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Redis not initialized"}`))
+		return
+	}
+
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error": "id parameter is required"}`))
+		return
+	}
+
+	monthYear := time.Now().Format("01_2006")
+	quotaKey := fmt.Sprintf("quota:%s:%s", id, monthYear)
+
+	var currentVal int64 = 0
+	valStr, err := db.Redis.Get(r.Context(), quotaKey).Result()
+	if err == nil && valStr != "" {
+		fmt.Sscanf(valStr, "%d", &currentVal)
+	}
+
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"consumer_id":          id,
+		"month_year":           monthYear,
+		"current_month_hits":   currentVal,
+	})
+}
+
+func (gr *GatewayRouter) handleGetTransactions(w http.ResponseWriter, r *http.Request) {
+	resp, err := http.Get("http://localhost:8083/api/payment/transactions")
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Payment service offline"}`))
+		return
+	}
+	defer resp.Body.Close()
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(resp.StatusCode)
+	io.Copy(w, resp.Body)
+}
+
+func (gr *GatewayRouter) handleGetStorageObjects(w http.ResponseWriter, r *http.Request) {
+	resp, err := http.Get("http://localhost:8082/api/storage/objects")
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "Storage service offline"}`))
+		return
+	}
+	defer resp.Body.Close()
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(resp.StatusCode)
+	io.Copy(w, resp.Body)
 }

@@ -55,6 +55,13 @@ func LoggingAndTraceIDMiddleware(log *logger.Logger, next http.Handler) http.Han
 		r.Header.Set(HeaderTraceID, traceID)
 		w.Header().Set(HeaderTraceID, traceID)
 
+		// Bypass responseWriter wrapping for WebSockets to preserve http.Hijacker interface
+		if strings.ToLower(r.Header.Get("Upgrade")) == "websocket" {
+			log.Info("[%s] WS Upgrade request passed directly: %s", traceID, r.URL.Path)
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		rw := &responseWriter{ResponseWriter: w, statusCode: 0}
 		start := time.Now()
 
@@ -63,6 +70,12 @@ func LoggingAndTraceIDMiddleware(log *logger.Logger, next http.Handler) http.Han
 		duration := time.Since(start)
 		log.Info("[%s] %s %s | Status: %d | Dur: %v | IP: %s",
 			traceID, r.Method, r.URL.Path, rw.statusCode, duration, getClientIP(r))
+
+		if db.Redis != nil {
+			logLine := fmt.Sprintf("[%s] %s %s | Status: %d | Dur: %v | IP: %s",
+				traceID, r.Method, r.URL.Path, rw.statusCode, duration, getClientIP(r))
+			db.Redis.Publish(r.Context(), "gateway:logs", logLine)
+		}
 	})
 }
 
@@ -323,13 +336,14 @@ type quotaResponseWriter struct {
 }
 
 func (q *quotaResponseWriter) WriteHeader(code int) {
-	// Only count quota for successful requests (status 2xx)
-	if code >= 200 && code < 300 && !q.committed {
+	if !q.committed {
 		q.committed = true
-		if db.Redis != nil {
-			ctx := context.Background()
-			quotaKey := fmt.Sprintf("quota:%s:%s", q.consumerID, q.monthYear)
-			db.Redis.Incr(ctx, quotaKey)
+		if code >= 200 && code < 300 {
+			if db.Redis != nil {
+				ctx := context.Background()
+				quotaKey := fmt.Sprintf("quota:%s:%s", q.consumerID, q.monthYear)
+				db.Redis.Incr(ctx, quotaKey)
+			}
 		}
 	}
 	q.ResponseWriter.WriteHeader(code)
@@ -349,6 +363,12 @@ func (q *quotaResponseWriter) Write(b []byte) (int, error) {
 
 func QuotaMiddleware(log *logger.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Bypass responseWriter wrapping for WebSockets to preserve http.Hijacker interface
+		if strings.ToLower(r.Header.Get("Upgrade")) == "websocket" {
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		role := r.Header.Get(HeaderConsumerRole)
 		tier := r.Header.Get(HeaderConsumerTier)
 
@@ -415,4 +435,32 @@ func getClientIP(r *http.Request) string {
 	}
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	return ip
+}
+
+// CorsMiddleware handles CORS preflight requests and headers at the entry point of the gateway
+func CorsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Sanitize/Strip any client-injected consumer authentication headers to prevent spoofing
+		for k := range r.Header {
+			if strings.HasPrefix(strings.ToLower(k), "x-consumer-") {
+				r.Header.Del(k)
+			}
+		}
+
+		origin := r.Header.Get("Origin")
+		if origin != "" {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+		} else {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		}
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Trace-ID")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
 }

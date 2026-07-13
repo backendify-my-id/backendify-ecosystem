@@ -14,6 +14,29 @@ export async function getDevices() {
   }
 }
 
+export async function registerDeviceWebhook(deviceId: string) {
+  try {
+    const webhookUrl = 'http://host.docker.internal:7502/api/webhook';
+    const res = await fetch(`${BACKEND_URL}/devices/${encodeURIComponent(deviceId)}/webhook`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        webhook_url: webhookUrl,
+        webhook_events: 'message',
+        webhook_insecure_skip_verify: true,
+      }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.message || `HTTP error! status: ${res.status}`);
+    }
+    return { success: true };
+  } catch (error: any) {
+    console.error(`Failed to register webhook for device ${deviceId}:`, error.message);
+    return { success: false, error: error.message };
+  }
+}
+
 export async function createDevice(deviceId: string) {
   try {
     const res = await fetch(`${BACKEND_URL}/devices`, {
