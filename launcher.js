@@ -74,11 +74,11 @@ const SERVICES = [
     desc: 'Golang WhatsApp multidevice bridge REST & WebSocket API'
   },
   {
-    id: 'whatsapp-contact',
-    name: 'WhatsApp Contact Manager (Next.js)',
+    id: 'whatsapp-dashboard',
+    name: 'WhatsApp Dashboard (Next.js)',
     type: 'frontend',
     port: 7502,
-    cwd: 'apps/whatsapp-contact',
+    cwd: 'apps/whatsapp-dashboard',
     command: 'npm run dev',
     desc: 'WhatsApp device connector, contact database & queue broadcast portal'
   },
