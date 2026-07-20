@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 
 	"backendify-ecosystem/services/music-backend/internal/db"
+	"backendify-ecosystem/services/music-backend/internal/gc"
 	"backendify-ecosystem/services/music-backend/internal/handlers"
 	"backendify-ecosystem/services/music-backend/internal/middleware"
 	"github.com/gofiber/fiber/v3"
@@ -71,6 +73,9 @@ func main() {
 
 	admin.Put("/songs/:id/lyrics", handlers.SyncLyrics)
 	admin.Get("/analytics/:song_id", handlers.GetSongAnalytics)
+
+	// Jalankan Garbage Collector di background
+	go gc.StartGarbageCollector(context.Background())
 
 	port := os.Getenv("APP_PORT")
 	if port == "" {

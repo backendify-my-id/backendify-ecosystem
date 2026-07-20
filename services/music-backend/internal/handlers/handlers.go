@@ -1,17 +1,17 @@
 package handlers
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"time"
 
 	"backendify-ecosystem/services/music-backend/internal/db"
 	"backendify-ecosystem/services/music-backend/internal/models"
+
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
 
@@ -103,16 +103,16 @@ func GetAlbums(c fiber.Ctx) error {
 
 func CreateSong(c fiber.Ctx) error {
 	var body struct {
-		Title           string    `json:"title"`
-		AlbumID         string    `json:"album_id"`
-		ArtistID        string    `json:"artist_id"`
-		FeatArtists     []string  `json:"feat_artists"`
-		AudioURL        string    `json:"audio_url"`
-		DurationSeconds int       `json:"duration_seconds"`
-		ISRC            string    `json:"isrc"`
-		IsExplicit      bool      `json:"is_explicit"`
-		PublishAt       string    `json:"publish_at"`
-		Status          string    `json:"status"` // DRAFT, SCHEDULED, PUBLISHED
+		Title           string   `json:"title"`
+		AlbumID         string   `json:"album_id"`
+		ArtistID        string   `json:"artist_id"`
+		FeatArtists     []string `json:"feat_artists"`
+		AudioURL        string   `json:"audio_url"`
+		DurationSeconds int      `json:"duration_seconds"`
+		ISRC            string   `json:"isrc"`
+		IsExplicit      bool     `json:"is_explicit"`
+		PublishAt       string   `json:"publish_at"`
+		Status          string   `json:"status"` // DRAFT, SCHEDULED, PUBLISHED
 	}
 
 	if err := c.Bind().JSON(&body); err != nil || body.Title == "" || body.AlbumID == "" || body.ArtistID == "" || body.AudioURL == "" {
