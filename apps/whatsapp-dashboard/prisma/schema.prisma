@@ -1,0 +1,64 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Contact {
+  id        String       @id @default(uuid())
+  userId    String       @map("user_id") // ID Pengguna IdP (isolasi per user)
+  phone     String       // Format JID disanitasi: 628xxxxxxx@s.whatsapp.net
+  name      String
+  createdAt DateTime     @default(now())
+  tags      ContactTag[]
+
+  @@unique([userId, phone]) // Satu nomor unik per user
+  @@index([userId])
+  @@map("contacts")
+}
+
+model Tag {
+  id        String       @id @default(uuid())
+  userId    String       @map("user_id") // ID Pengguna IdP (isolasi per user)
+  name      String       // Contoh: "Pelanggan", "Prioritas"
+  contacts  ContactTag[]
+
+  @@unique([userId, name]) // Satu nama tag unik per user
+  @@index([userId])
+  @@map("tags")
+}
+
+model ContactTag {
+  contactId String
+  tagId     String
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([contactId, tagId])
+  @@map("contact_tags")
+}
+
+model BroadcastQueue {
+  id             String    @id @default(uuid())
+  deviceId       String    // ID Device pengirim (sesuai Go-WhatsApp)
+  recipientPhone String    // Format disanitasi: 628xxxxxxx@s.whatsapp.net
+  messageText    String    // Mendukung placeholder {{nama}}
+  mediaUrl       String?
+  mediaType      String?   // "image" | "file" | "video" | "audio"
+  status         String    @default("PENDING") // PENDING, SENDING, SENT, FAILED
+  errorMessage   String?
+  scheduledAt    DateTime  @default(now())
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+}
+
+model WhatsappDeviceMapping {
+  userId    String   @id @map("user_id") // ID Pengguna IdP
+  deviceId  String   @map("device_id")  // ID Sesi WhatsApp
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("whatsapp_device_mappings")
+}
