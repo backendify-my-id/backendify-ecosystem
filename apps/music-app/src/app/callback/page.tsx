@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Card, CardHeader, CardTitle, CardContent } from '@monorepo/ui';
+import { Card, CardHeader, CardTitle, CardContent, Button } from '@monorepo/ui';
+import { AlertTriangle, ArrowLeft, Loader2 } from 'lucide-react';
 
 export default function CallbackPage() {
   const router = useRouter();
@@ -29,19 +30,22 @@ export default function CallbackPage() {
       }
 
       try {
-        setStatus('Exchanging code for token...');
+        setStatus('Exchanging authorization code...');
 
         const redirectUri = 'http://localhost:7503/callback';
-        const clientId = 'cli_music_app';
+        const clientId = process.env.NEXT_PUBLIC_OIDC_CLIENT_ID || 'cli_music_app';
+        const clientSecret = process.env.NEXT_PUBLIC_OIDC_CLIENT_SECRET || '';
         const verifier = localStorage.getItem('code_verifier') || '';
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8601/api/auth';
 
         // Request OAuth2 Token Exchange using PKCE
-        const res = await fetch('http://localhost:8601/api/auth/oauth/token', {
+        const res = await fetch(`${apiBase}/oauth/token`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             grant_type: 'authorization_code',
             client_id: clientId,
+            client_secret: clientSecret,
             code: code,
             redirect_uri: redirectUri,
             code_verifier: verifier
@@ -64,7 +68,7 @@ export default function CallbackPage() {
 
         // Fetch User Info using the token to set email in localStorage
         try {
-          const userinfoRes = await fetch('http://localhost:8601/api/auth/api/userinfo', {
+          const userinfoRes = await fetch(`${apiBase}/api/userinfo`, {
             headers: { 'Authorization': `Bearer ${result.access_token}` }
           });
           if (userinfoRes.ok) {
@@ -91,25 +95,56 @@ export default function CallbackPage() {
   }, [searchParams, router]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-6 bg-background">
-      <Card className="w-full max-w-[450px] shadow-sm border-border bg-card/70 backdrop-blur-md p-4 text-center">
-        <CardHeader>
-          <CardTitle className="text-2xl font-bold tracking-tight">
-            OAuth2 Callback
+    <div className="flex min-h-screen items-center justify-center p-6 bg-background bg-grid-pattern relative overflow-hidden">
+      {/* Glow backgrounds */}
+      <div className="absolute top-0 left-1/4 w-[500px] h-[500px] rounded-full bg-primary/5 blur-[120px] pointer-events-none" />
+      {errorMsg && (
+        <div className="absolute bottom-10 right-1/4 w-[400px] h-[400px] rounded-full bg-rose-500/5 blur-[120px] pointer-events-none animate-pulse" />
+      )}
+
+      <Card className="w-full max-w-[420px] shadow-2xl border-border/40 bg-card/40 backdrop-blur-xl relative overflow-hidden">
+        {/* Dynamic top gradient line based on state */}
+        <div className={`absolute top-0 left-0 w-full h-[3px] ${errorMsg ? 'bg-rose-500' : 'bg-primary'}`} />
+        
+        <CardHeader className="text-center pt-8 pb-4">
+          {errorMsg ? (
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mb-4 text-rose-500">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+          ) : (
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-4 text-primary">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+          )}
+          <CardTitle className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-foreground to-foreground/80 bg-clip-text text-transparent uppercase">
+            {errorMsg ? 'Authentication Failed' : 'SSO Authentication'}
           </CardTitle>
         </CardHeader>
         
-        <CardContent className="space-y-4">
+        <CardContent className="pb-8 pt-2">
           {status && (
-            <div className="space-y-4 py-4">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto" />
-              <p className="text-sm text-muted-foreground">{status}</p>
+            <div className="text-center space-y-2">
+              <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider animate-pulse">{status}</p>
             </div>
           )}
+          
           {errorMsg && (
-            <div className="space-y-2 py-4 text-destructive">
-              <p className="text-sm font-bold">Error Authenticating</p>
-              <p className="text-xs">{errorMsg}</p>
+            <div className="space-y-6">
+              {/* Soft alert banner for error details */}
+              <div className="bg-rose-500/5 border border-rose-500/15 rounded-xl p-3.5 text-center">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-rose-500 mb-1">Reason</p>
+                <p className="text-xs font-mono font-medium text-rose-400 break-all select-all leading-relaxed">
+                  {errorMsg}
+                </p>
+              </div>
+              
+              {/* Back to Login action */}
+              <Button
+                onClick={() => router.push('/login')}
+                className="w-full py-2.5 bg-primary hover:bg-primary/95 text-white font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer shadow-lg shadow-primary/25 border-none flex items-center justify-center gap-1.5"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Back to Login
+              </Button>
             </div>
           )}
         </CardContent>

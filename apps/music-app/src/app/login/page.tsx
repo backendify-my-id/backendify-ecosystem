@@ -49,11 +49,12 @@ export default function LoginPage() {
     localStorage.setItem('code_verifier', verifier);
 
     const challenge = await generateChallenge(verifier);
-    const clientId = 'cli_music_app';
+    const clientId = process.env.NEXT_PUBLIC_OIDC_CLIENT_ID || 'cli_music_app';
     const redirectUri = 'http://localhost:7503/callback';
     const state = 'musicstate123';
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8601/api/auth';
 
-    const authURL = `http://localhost:8601/api/auth/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(
+    const authURL = `${apiBase}/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(
       redirectUri
     )}&response_type=code&scope=openid%20profile%20email%20roles&state=${state}&code_challenge=${challenge}&code_challenge_method=S256`;
 
