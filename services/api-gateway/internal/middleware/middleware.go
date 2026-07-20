@@ -114,8 +114,16 @@ func AuthMiddleware(log *logger.Logger, next http.Handler) http.Handler {
 		var consumerID, consumerTier, consumerRole string
 
 		// 1. Check for Internal JWT
+		tokenStr := ""
 		if authHeader != "" && strings.HasPrefix(authHeader, "Bearer ") {
-			tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
+			tokenStr = strings.TrimPrefix(authHeader, "Bearer ")
+		} else if cookie, errCookie := r.Cookie("token"); errCookie == nil && cookie.Value != "" {
+			tokenStr = cookie.Value
+		} else if qToken := r.URL.Query().Get("token"); qToken != "" {
+			tokenStr = qToken
+		}
+
+		if tokenStr != "" {
 			secret := os.Getenv("APP_SECRET")
 			if secret == "" {
 				secret = "super-secret-key-backendify"
@@ -195,6 +203,16 @@ func AuthMiddleware(log *logger.Logger, next http.Handler) http.Handler {
 			scopes = ""
 		}
 
+		// Enforce authentication for WhatsApp Gateway routes
+		if strings.HasPrefix(r.URL.Path, "/api/whatsapp") {
+			if consumerRole == "public" || consumerRole == "guest" || consumerTier == "guest" {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				w.Write([]byte(`{"error": "Unauthorized: Valid API Key or Session token required to access WhatsApp Gateway"}`))
+				return
+			}
+		}
+
 		// Inject consumer context headers to downstream
 		r.Header.Set(HeaderConsumerID, consumerID)
 		r.Header.Set(HeaderConsumerTier, consumerTier)
@@ -262,6 +280,24 @@ func ScopeEnforcerMiddleware(log *logger.Logger, next http.Handler) http.Handler
 			}
 		}
 
+		// 3. WhatsApp operations require 'whatsapp' scope
+		if strings.HasPrefix(r.URL.Path, "/api/whatsapp") {
+			hasScope := false
+			for _, s := range scopes {
+				if s == "whatsapp" {
+					hasScope = true
+					break
+				}
+			}
+			if !hasScope {
+				log.Warn("Scope mismatch: External request to %s rejected. Missing whatsapp scope", r.URL.Path)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				w.Write([]byte(`{"error": "Forbidden: missing scope whatsapp"}`))
+				return
+			}
+		}
+
 		next.ServeHTTP(w, r)
 	})
 }
@@ -270,6 +306,13 @@ func ScopeEnforcerMiddleware(log *logger.Logger, next http.Handler) http.Handler
 func RateLimitMiddleware(log *logger.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if db.Redis == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// Bypass rate limiting for public OIDC and oauth endpoints
+		if strings.HasPrefix(r.URL.Path, "/api/auth/oauth") || 
+		   strings.HasPrefix(r.URL.Path, "/api/auth/.well-known") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -455,6 +498,7 @@ func CorsMiddleware(next http.Handler) http.Handler {
 		}
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Trace-ID")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
 
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusOK)

@@ -268,6 +268,10 @@ func (gr *GatewayRouter) proxyRequest(w http.ResponseWriter, r *http.Request, ro
 				req.URL.Path = strings.Replace(req.URL.Path, "/api/auth/api", "/api", 1)
 			} else if strings.HasPrefix(req.URL.Path, "/api/auth/ws") {
 				req.URL.Path = strings.Replace(req.URL.Path, "/api/auth/ws", "/ws", 1)
+			} else if strings.HasPrefix(req.URL.Path, "/api/auth/oauth") {
+				req.URL.Path = strings.Replace(req.URL.Path, "/api/auth/oauth", "/oauth", 1)
+			} else if strings.HasPrefix(req.URL.Path, "/api/auth/.well-known") {
+				req.URL.Path = strings.Replace(req.URL.Path, "/api/auth/.well-known", "/.well-known", 1)
 			} else {
 				req.URL.Path = strings.Replace(req.URL.Path, "/api/auth", "/api", 1)
 			}
@@ -283,6 +287,7 @@ func (gr *GatewayRouter) proxyRequest(w http.ResponseWriter, r *http.Request, ro
 		resp.Header.Del("Access-Control-Allow-Origin")
 		resp.Header.Del("Access-Control-Allow-Headers")
 		resp.Header.Del("Access-Control-Allow-Methods")
+		resp.Header.Del("Access-Control-Allow-Credentials")
 
 		// Strip internal headers from reaching the client
 		resp.Header.Del("X-Consumer-ID")
@@ -293,7 +298,7 @@ func (gr *GatewayRouter) proxyRequest(w http.ResponseWriter, r *http.Request, ro
 		resp.Header.Set("X-Content-Type-Options", "nosniff")
 		resp.Header.Set("X-Frame-Options", "DENY")
 		resp.Header.Set("X-XSS-Protection", "1; mode=block")
-		
+
 		// Inject CSP only for HTML pages to avoid breaking browser media viewer inline styles for raw assets
 		cType := resp.Header.Get("Content-Type")
 		if strings.Contains(strings.ToLower(cType), "text/html") {
@@ -467,6 +472,7 @@ func (gr *GatewayRouter) handlePortal(w http.ResponseWriter, r *http.Request) {
 
 func (gr *GatewayRouter) handleRegisterDeveloper(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		ID    string `json:"id"`
 		Email string `json:"email"`
 		Tier  string `json:"tier"`
 	}
@@ -483,12 +489,19 @@ func (gr *GatewayRouter) handleRegisterDeveloper(w http.ResponseWriter, r *http.
 		Email: body.Email,
 		Tier:  body.Tier,
 	}
+	if body.ID != "" {
+		consumer.ID = body.ID
+	}
 
 	var existing models.Consumer
 	err := db.DB.Where("email = ?", body.Email).First(&existing).Error
 	if err == nil {
 		// Update existing tier
 		existing.Tier = body.Tier
+		if body.ID != "" && existing.ID != body.ID {
+			db.DB.Model(&existing).Update("id", body.ID)
+			existing.ID = body.ID
+		}
 		db.DB.Save(&existing)
 
 		// Sync keys to Redis
@@ -751,6 +764,42 @@ func (gr *GatewayRouter) serveAPICatalog(w http.ResponseWriter, r *http.Request)
 					},
 					"responses": map[string]interface{}{
 						"201": map[string]string{"description": "Order Created"},
+					},
+				},
+			},
+			"/api/whatsapp/send": map[string]interface{}{
+				"post": map[string]interface{}{
+					"summary":     "Send WhatsApp Message",
+					"description": "Send a text message to a WhatsApp number using the user's connected WhatsApp device session.",
+					"security": []map[string][]string{
+						{"ApiKeyAuth": {}},
+					},
+					"requestBody": map[string]interface{}{
+						"required": true,
+						"content": map[string]interface{}{
+							"application/json": map[string]interface{}{
+								"schema": map[string]interface{}{
+									"type": "object",
+									"required": []string{"phone", "message"},
+									"properties": map[string]interface{}{
+										"phone": map[string]interface{}{
+											"type":        "string",
+											"description": "Recipient phone number (e.g., 628123456789 or in JID format)",
+										},
+										"message": map[string]interface{}{
+											"type":        "string",
+											"description": "Text message content to send",
+										},
+									},
+								},
+							},
+						},
+					},
+					"responses": map[string]interface{}{
+						"200": map[string]string{"description": "Message dispatched successfully"},
+						"400": map[string]string{"description": "Invalid input parameters"},
+						"401": map[string]string{"description": "Unauthorized key"},
+						"404": map[string]string{"description": "No WhatsApp session linked to account"},
 					},
 				},
 			},
@@ -1234,7 +1283,7 @@ func (gr *GatewayRouter) servePortalUI(w http.ResponseWriter, r *http.Request) {
 
 func (gr *GatewayRouter) handleGetCircuitBreakers(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	type cbInfo struct {
 		Prefix          string    `json:"prefix"`
 		State           string    `json:"state"`
@@ -1268,7 +1317,7 @@ func (gr *GatewayRouter) handleGetCircuitBreakers(w http.ResponseWriter, r *http
 
 func (gr *GatewayRouter) handleGetFirewall(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.Redis == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Redis not initialized"}`))
@@ -1291,7 +1340,7 @@ func (gr *GatewayRouter) handleGetFirewall(w http.ResponseWriter, r *http.Reques
 
 func (gr *GatewayRouter) handlePostFirewall(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.Redis == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Redis not initialized"}`))
@@ -1316,7 +1365,7 @@ func (gr *GatewayRouter) handlePostFirewall(w http.ResponseWriter, r *http.Reque
 	}
 
 	ctx := r.Context()
-	
+
 	// Add to blocklist
 	err1 := db.Redis.Set(ctx, "blocklist:ip:"+payload.IP, "blocked", 0).Err()
 	err2 := db.Redis.SAdd(ctx, "blocklist:ips", payload.IP).Err()
@@ -1334,7 +1383,7 @@ func (gr *GatewayRouter) handlePostFirewall(w http.ResponseWriter, r *http.Reque
 
 func (gr *GatewayRouter) handleDeleteFirewall(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.Redis == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Redis not initialized"}`))
@@ -1410,7 +1459,7 @@ func (gr *GatewayRouter) LoadRoutes() {
 
 func (gr *GatewayRouter) handleGetRoutes(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.DB == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Database not initialized"}`))
@@ -1429,7 +1478,7 @@ func (gr *GatewayRouter) handleGetRoutes(w http.ResponseWriter, r *http.Request)
 
 func (gr *GatewayRouter) handlePostRoute(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.DB == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Database not initialized"}`))
@@ -1483,7 +1532,7 @@ func (gr *GatewayRouter) handlePostRoute(w http.ResponseWriter, r *http.Request)
 
 func (gr *GatewayRouter) handleDeleteRoute(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.DB == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Database not initialized"}`))
@@ -1513,7 +1562,7 @@ func (gr *GatewayRouter) handleDeleteRoute(w http.ResponseWriter, r *http.Reques
 
 func (gr *GatewayRouter) handleGetConsumers(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.DB == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Database not initialized"}`))
@@ -1536,7 +1585,7 @@ func (gr *GatewayRouter) handleGetConsumers(w http.ResponseWriter, r *http.Reque
 
 func (gr *GatewayRouter) handlePostConsumer(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.DB == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Database not initialized"}`))
@@ -1570,7 +1619,7 @@ func (gr *GatewayRouter) handlePostConsumer(w http.ResponseWriter, r *http.Reque
 		// Update existing tier
 		consumer.Tier = body.Tier
 		db.DB.Save(&consumer)
-		
+
 		// Re-sync all of their active keys to Redis with the new tier
 		var keys []models.APIKey
 		db.DB.Where("consumer_id = ? AND is_active = ?", consumer.ID, true).Find(&keys)
@@ -1595,7 +1644,7 @@ func (gr *GatewayRouter) handlePostConsumer(w http.ResponseWriter, r *http.Reque
 
 func (gr *GatewayRouter) handleDeleteConsumer(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.DB == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Database not initialized"}`))
@@ -1629,7 +1678,7 @@ func (gr *GatewayRouter) handleDeleteConsumer(w http.ResponseWriter, r *http.Req
 
 func (gr *GatewayRouter) handlePostAPIKey(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.DB == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Database not initialized"}`))
@@ -1680,7 +1729,7 @@ func (gr *GatewayRouter) handlePostAPIKey(w http.ResponseWriter, r *http.Request
 
 func (gr *GatewayRouter) handleDeleteAPIKey(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.DB == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Database not initialized"}`))
@@ -1712,7 +1761,7 @@ func (gr *GatewayRouter) handleDeleteAPIKey(w http.ResponseWriter, r *http.Reque
 
 func (gr *GatewayRouter) handleGetConsumerUsage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if db.Redis == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Redis not initialized"}`))
@@ -1736,9 +1785,9 @@ func (gr *GatewayRouter) handleGetConsumerUsage(w http.ResponseWriter, r *http.R
 	}
 
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"consumer_id":          id,
-		"month_year":           monthYear,
-		"current_month_hits":   currentVal,
+		"consumer_id":        id,
+		"month_year":         monthYear,
+		"current_month_hits": currentVal,
 	})
 }
 
