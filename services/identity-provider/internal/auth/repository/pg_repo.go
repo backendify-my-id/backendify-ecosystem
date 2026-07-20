@@ -231,19 +231,21 @@ func (r *pgRepository) UpdateClient(ctx context.Context, client *auth.Client, re
 		if err := tx.Save(client).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("client_id = ?", client.ID).Delete(&auth.ClientRedirectUrl{}).Error; err != nil {
-			return err
-		}
-		for _, u := range redirectUrls {
-			if u == "" {
-				continue
-			}
-			ru := auth.ClientRedirectUrl{
-				ClientID: client.ID,
-				Url:      u,
-			}
-			if err := tx.Create(&ru).Error; err != nil {
+		if redirectUrls != nil {
+			if err := tx.Where("client_id = ?", client.ID).Delete(&auth.ClientRedirectUrl{}).Error; err != nil {
 				return err
+			}
+			for _, u := range redirectUrls {
+				if u == "" {
+					continue
+				}
+				ru := auth.ClientRedirectUrl{
+					ClientID: client.ID,
+					Url:      u,
+				}
+				if err := tx.Create(&ru).Error; err != nil {
+					return err
+				}
 			}
 		}
 		return nil

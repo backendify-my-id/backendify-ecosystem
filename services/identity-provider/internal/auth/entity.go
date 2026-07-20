@@ -51,7 +51,7 @@ type Client struct {
 	ClientName       string     `gorm:"type:varchar(255);not null"`
 	ClientSecretHash string     `gorm:"type:text;not null"`
 	IsPkceRequired   bool       `gorm:"default:true"`
-	UserID           *uuid.UUID `gorm:"type:uuid;column:user_id"`
+	UserID           *uuid.UUID `gorm:"type:uuid;column:user_id;index"`
 	CreatedAt        time.Time  `gorm:"default:CURRENT_TIMESTAMP"`
 	UpdatedAt        time.Time  `gorm:"default:CURRENT_TIMESTAMP"`
 }

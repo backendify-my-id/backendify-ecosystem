@@ -119,6 +119,7 @@ func main() {
 	// OIDC & OAuth2
 	app.Get("/oauth/authorize", handler.Authorize)
 	app.Post("/oauth/token", handler.Token)
+	app.Get("/oauth/client-info", handler.GetClientInfo)
 	app.Get("/.well-known/openid-configuration", handler.OpenIDConfiguration)
 
 	// Protected Group

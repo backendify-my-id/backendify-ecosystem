@@ -1131,11 +1131,11 @@ func (s *authService) GetClients(ctx context.Context, ownerID string) ([]auth.Cl
 
 func (s *authService) CreateClient(ctx context.Context, name, appClientID string, isPkceRequired bool, redirectURLs []string, ownerID *uuid.UUID) (*auth.Client, string, error) {
 	if appClientID == "" {
-		bytesClient := make([]byte, 12)
-		if _, err := rand.Read(bytesClient); err != nil {
+		randStr, err := generateBase62String(24)
+		if err != nil {
 			return nil, "", err
 		}
-		appClientID = "client_" + hex.EncodeToString(bytesClient)
+		appClientID = "cli_" + randStr
 	} else {
 		existing, _ := s.repo.FindClientByAppID(ctx, appClientID)
 		if existing != nil {
@@ -1143,13 +1143,13 @@ func (s *authService) CreateClient(ctx context.Context, name, appClientID string
 		}
 	}
 
-	bytes := make([]byte, 24)
-	if _, err := rand.Read(bytes); err != nil {
+	randSecret, err := generateBase62String(48)
+	if err != nil {
 		return nil, "", err
 	}
-	rawSecret := "bcy_" + hex.EncodeToString(bytes)
+	rawSecret := "sk_" + randSecret
 
-	hashedSecret, err := bcrypt.GenerateFromPassword([]byte(rawSecret), bcrypt.DefaultCost)
+	hashedSecret, err := generateArgon2idHash(rawSecret)
 	if err != nil {
 		return nil, "", err
 	}
@@ -1157,7 +1157,7 @@ func (s *authService) CreateClient(ctx context.Context, name, appClientID string
 	client := &auth.Client{
 		ClientName:       name,
 		AppClientID:      appClientID,
-		ClientSecretHash: string(hashedSecret),
+		ClientSecretHash: hashedSecret,
 		IsPkceRequired:   isPkceRequired,
 		UserID:           ownerID,
 	}
@@ -1168,6 +1168,7 @@ func (s *authService) CreateClient(ctx context.Context, name, appClientID string
 
 	return client, rawSecret, nil
 }
+
 
 func (s *authService) UpdateClient(ctx context.Context, id, name string, isPkceRequired bool, redirectURLs []string) error {
 	clientUUID, err := uuid.Parse(id)
@@ -1208,6 +1209,14 @@ func (s *authService) ValidateClient(ctx context.Context, clientID, redirectURI 
 	return client, nil
 }
 
+func (s *authService) GetClientByAppID(ctx context.Context, clientID string) (*auth.Client, error) {
+	client, err := s.repo.FindClientByAppID(ctx, clientID)
+	if err != nil {
+		return nil, errors.New("client not found")
+	}
+	return client, nil
+}
+
 func (s *authService) IsClientOwner(ctx context.Context, clientID, userID string) (bool, error) {
 	clientUUID, err := uuid.Parse(clientID)
 	if err != nil {
@@ -1238,24 +1247,25 @@ func (s *authService) RegenerateClientSecret(ctx context.Context, clientID, owne
 		return "", errors.New("unauthorized to manage this client")
 	}
 
-	bytes := make([]byte, 24)
-	if _, err := rand.Read(bytes); err != nil {
+	randSecret, err := generateBase62String(48)
+	if err != nil {
 		return "", err
 	}
-	rawSecret := "bcy_" + hex.EncodeToString(bytes)
+	rawSecret := "sk_" + randSecret
 
-	hashedSecret, err := bcrypt.GenerateFromPassword([]byte(rawSecret), bcrypt.DefaultCost)
+	hashedSecret, err := generateArgon2idHash(rawSecret)
 	if err != nil {
 		return "", err
 	}
 
-	client.ClientSecretHash = string(hashedSecret)
+	client.ClientSecretHash = hashedSecret
 	if err := s.repo.UpdateClient(ctx, client, nil); err != nil {
 		return "", err
 	}
 
 	return rawSecret, nil
 }
+
 
 // OIDC Flow Helpers
 
@@ -1308,7 +1318,16 @@ func (s *authService) ExchangeCode(ctx context.Context, clientID, clientSecret, 
 			return nil, nil, "", errors.New("invalid code_verifier (PKCE verification failed)")
 		}
 	} else {
-		err := bcrypt.CompareHashAndPassword([]byte(authCode.Client.ClientSecretHash), []byte(clientSecret))
+		var err error
+		if strings.HasPrefix(authCode.Client.ClientSecretHash, "$argon2id$") {
+			var ok bool
+			ok, err = compareArgon2idHash(authCode.Client.ClientSecretHash, clientSecret)
+			if err == nil && !ok {
+				err = errors.New("invalid client secret")
+			}
+		} else {
+			err = bcrypt.CompareHashAndPassword([]byte(authCode.Client.ClientSecretHash), []byte(clientSecret))
+		}
 		if err != nil {
 			return nil, nil, "", errors.New("invalid client secret")
 		}

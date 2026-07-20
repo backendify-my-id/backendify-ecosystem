@@ -11,6 +11,7 @@ import (
 	"backendify-ecosystem/services/identity-provider/internal/auth"
 	"backendify-ecosystem/services/identity-provider/internal/config"
 	"backendify-ecosystem/services/identity-provider/internal/platform/validator"
+
 	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -162,7 +163,6 @@ type CreateNotificationRequest struct {
 
 type CreateClientRequest struct {
 	ClientName     string   `json:"client_name"`
-	AppClientID    string   `json:"client_id"`
 	IsPkceRequired bool     `json:"is_pkce_required"`
 	RedirectURLs   []string `json:"redirect_urls"`
 }
@@ -1389,7 +1389,7 @@ func (h *HttpHandler) CreateClient(c fiber.Ctx) error {
 		}
 	}
 
-	client, rawSecret, err := h.svc.CreateClient(c.Context(), req.ClientName, req.AppClientID, req.IsPkceRequired, req.RedirectURLs, ownerID)
+	client, rawSecret, err := h.svc.CreateClient(c.Context(), req.ClientName, "", req.IsPkceRequired, req.RedirectURLs, ownerID)
 	if err != nil {
 		return h.sendError(c, fiber.StatusBadRequest, err.Error())
 	}
@@ -1624,4 +1624,21 @@ func (h *HttpHandler) GetAuditLogs(c fiber.Ctx) error {
 	}
 
 	return h.sendSuccess(c, fiber.StatusOK, "Audit logs retrieved successfully", response)
+}
+
+func (h *HttpHandler) GetClientInfo(c fiber.Ctx) error {
+	clientID := c.Query("client_id")
+	if clientID == "" {
+		return h.sendError(c, fiber.StatusBadRequest, "Missing client_id")
+	}
+
+	client, err := h.svc.GetClientByAppID(c.Context(), clientID)
+	if err != nil {
+		return h.sendError(c, fiber.StatusNotFound, err.Error())
+	}
+
+	return c.JSON(fiber.Map{
+		"success":     true,
+		"client_name": client.ClientName,
+	})
 }

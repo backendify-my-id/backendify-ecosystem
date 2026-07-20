@@ -124,6 +124,7 @@ type Service interface {
 	UpdateClient(ctx context.Context, id, name string, isPkceRequired bool, redirectURLs []string) error
 	DeleteClient(ctx context.Context, id string) error
 	ValidateClient(ctx context.Context, clientID, redirectURI string) (*Client, error)
+	GetClientByAppID(ctx context.Context, clientID string) (*Client, error)
 	IsClientOwner(ctx context.Context, clientID, userID string) (bool, error)
 	RegenerateClientSecret(ctx context.Context, clientID, ownerID string, isAdmin bool) (string, error)
 
