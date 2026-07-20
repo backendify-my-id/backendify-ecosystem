@@ -119,3 +119,13 @@ func (s *StorageService) GetObject(bucketName, objectName string) (*minio.Object
 	ctx := context.Background()
 	return s.client.GetObject(ctx, bucketName, objectName, minio.GetObjectOptions{})
 }
+
+// RemoveObject deletes a single object from a given bucket
+func (s *StorageService) RemoveObject(bucketName, objectName string) error {
+	if s.client == nil {
+		return fmt.Errorf("minio client not initialized")
+	}
+
+	ctx := context.Background()
+	return s.client.RemoveObject(ctx, bucketName, objectName, minio.RemoveObjectOptions{})
+}

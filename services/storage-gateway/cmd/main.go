@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand"
 	"mime"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"backendify-ecosystem/services/shared/config"
@@ -55,7 +57,18 @@ func main() {
 			return
 		}
 
-		url, err := storage.GeneratePresignedURL(req.BucketName, req.ObjectName, 15*time.Minute)
+		// Make the object name uniquely identifiable to avoid collision overwrites
+		dir := ""
+		filename := req.ObjectName
+		if idx := strings.LastIndex(req.ObjectName, "/"); idx != -1 {
+			dir = req.ObjectName[:idx+1]
+			filename = req.ObjectName[idx+1:]
+		}
+		// Suffix it with dynamic timestamp + micro-random to prevent duplicate clashes
+		uniquePrefix := fmt.Sprintf("%d_%d", time.Now().UnixNano(), rand.Intn(10000))
+		uniqueObjectName := dir + uniquePrefix + "_" + filename
+
+		url, err := storage.GeneratePresignedURL(req.BucketName, uniqueObjectName, 15*time.Minute)
 		if err != nil {
 			log.Error("Failed to generate presigned URL: %v", err)
 			w.WriteHeader(http.StatusInternalServerError)
@@ -63,13 +76,37 @@ func main() {
 			return
 		}
 
-		log.Info("Generated presigned URL for bucket: %s, object: %s", req.BucketName, req.ObjectName)
-		w.Write([]byte(fmt.Sprintf(`{"url": "%s"}`, url)))
+		log.Info("Generated presigned URL for bucket: %s, object: %s", req.BucketName, uniqueObjectName)
+		w.Write([]byte(fmt.Sprintf(`{"url": "%s", "object": "%s"}`, url, uniqueObjectName)))
 	})
 
-	// HTTP Handler for listing objects
+	// HTTP Handler for listing and deleting objects
 	http.HandleFunc("/api/storage/objects", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodDelete {
+			var req PresignRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				w.Write([]byte(`{"error": "invalid request body"}`))
+				return
+			}
+			if req.BucketName == "" || req.ObjectName == "" {
+				w.WriteHeader(http.StatusBadRequest)
+				w.Write([]byte(`{"error": "bucket and object names are required"}`))
+				return
+			}
+			err := storage.RemoveObject(req.BucketName, req.ObjectName)
+			if err != nil {
+				log.Error("Failed to remove object: %v", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				w.Write([]byte(`{"error": "failed to remove object"}`))
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(`{"message": "object deleted successfully"}`))
+			return
+		}
+
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			w.Write([]byte(`{"error": "method not allowed"}`))
