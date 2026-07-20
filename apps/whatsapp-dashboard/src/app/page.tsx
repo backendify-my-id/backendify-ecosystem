@@ -1,9 +1,44 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect, useState } from 'react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, Button } from '@monorepo/ui';
-import { Users, Smartphone, Send, Activity, Settings } from 'lucide-react';
+import { Users, Smartphone, Send, Activity, Settings, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
+import { getOverviewStats } from '@/actions/overview';
 
 export default function DashboardHome() {
+  const [stats, setStats] = useState({
+    activeChannels: 0,
+    deviceStatus: 'disconnected',
+    contactsCount: 0,
+    pendingQueueCount: 0,
+    sentQueueCount: 0,
+    deviceId: 'None',
+  });
+  const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const fetchStats = async (showRefreshIndicator = false) => {
+    if (showRefreshIndicator) setIsRefreshing(true);
+    const res = await getOverviewStats();
+    if (res && res.success && res.stats) {
+      setStats(res.stats);
+    }
+    setLoading(false);
+    if (showRefreshIndicator) setIsRefreshing(false);
+  };
+
+  useEffect(() => {
+    fetchStats();
+
+    // Auto-poll stats every 5 seconds for real-time synchronization
+    const interval = setInterval(() => {
+      fetchStats();
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <div className="min-h-screen bg-background text-foreground font-sans p-6 md:p-10 space-y-8">
       {/* Upper header */}
@@ -17,8 +52,18 @@ export default function DashboardHome() {
           </p>
         </div>
         <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => fetchStats(true)}
+            disabled={isRefreshing}
+            className="font-bold gap-2 text-xs h-9 border-border/60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+            Sync Stats
+          </Button>
           <Link href="/devices">
-            <Button size="sm" className="font-bold gap-2">
+            <Button size="sm" className="font-bold gap-2 text-xs h-9">
               <Smartphone className="h-4 w-4" />
               Manage Devices
             </Button>
@@ -32,10 +77,19 @@ export default function DashboardHome() {
           <CardHeader className="pb-2">
             <div className="flex justify-between items-center">
               <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Active Channels</span>
-              <Smartphone className="h-4.5 w-4.5 text-primary" />
+              <Smartphone className={`h-4.5 w-4.5 ${stats.activeChannels > 0 ? 'text-emerald-500' : 'text-primary'}`} />
             </div>
             <CardTitle className="text-3xl font-extrabold text-foreground pt-2">
-              0 <span className="text-xs text-muted-foreground font-normal">connected</span>
+              {loading ? (
+                <span className="text-muted-foreground text-sm font-normal">Loading...</span>
+              ) : (
+                <>
+                  {stats.activeChannels}{' '}
+                  <span className={`text-xs font-bold uppercase ml-1.5 ${stats.deviceStatus === 'connected' ? 'text-emerald-500' : 'text-rose-500'}`}>
+                    {stats.deviceStatus}
+                  </span>
+                </>
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -50,7 +104,14 @@ export default function DashboardHome() {
               <Users className="h-4.5 w-4.5 text-primary" />
             </div>
             <CardTitle className="text-3xl font-extrabold text-foreground pt-2">
-              0 <span className="text-xs text-muted-foreground font-normal">contacts</span>
+              {loading ? (
+                <span className="text-muted-foreground text-sm font-normal">Loading...</span>
+              ) : (
+                <>
+                  {stats.contactsCount}{' '}
+                  <span className="text-xs text-muted-foreground font-normal">contacts</span>
+                </>
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -65,7 +126,14 @@ export default function DashboardHome() {
               <Activity className="h-4.5 w-4.5 text-primary" />
             </div>
             <CardTitle className="text-3xl font-extrabold text-foreground pt-2">
-              0 <span className="text-xs text-muted-foreground font-normal">messages pending</span>
+              {loading ? (
+                <span className="text-muted-foreground text-sm font-normal">Loading...</span>
+              ) : (
+                <>
+                  {stats.pendingQueueCount}{' '}
+                  <span className="text-xs text-muted-foreground font-normal">messages pending</span>
+                </>
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -80,7 +148,14 @@ export default function DashboardHome() {
               <Send className="h-4.5 w-4.5 text-primary" />
             </div>
             <CardTitle className="text-3xl font-extrabold text-foreground pt-2">
-              0 <span className="text-xs text-muted-foreground font-normal">sent total</span>
+              {loading ? (
+                <span className="text-muted-foreground text-sm font-normal">Loading...</span>
+              ) : (
+                <>
+                  {stats.sentQueueCount}{' '}
+                  <span className="text-xs text-muted-foreground font-normal">sent total</span>
+                </>
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -129,8 +204,16 @@ export default function DashboardHome() {
               <span className="font-mono text-primary font-bold">PostgreSQL (127.0.0.1:5433)</span>
             </div>
             <div className="flex justify-between items-center py-2">
+              <span className="font-semibold text-muted-foreground">Active Session ID:</span>
+              <span className="font-mono text-foreground font-bold truncate max-w-[200px]" title={stats.deviceId}>
+                {stats.deviceId}
+              </span>
+            </div>
+            <div className="flex justify-between items-center py-2">
               <span className="font-semibold text-muted-foreground">Go-WhatsApp Bridge:</span>
-              <span className="font-mono text-destructive font-bold">DISCONNECTED</span>
+              <span className={`font-mono font-bold uppercase ${stats.deviceStatus === 'connected' ? 'text-emerald-500' : 'text-rose-500'}`}>
+                {stats.deviceStatus}
+              </span>
             </div>
           </CardContent>
         </Card>

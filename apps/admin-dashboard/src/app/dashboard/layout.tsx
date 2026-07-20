@@ -39,6 +39,25 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     }
   }, [isCheckingAuth, isAdmin, router]);
 
+  // Auto-dismiss feedback notifications after 4 seconds
+  useEffect(() => {
+    if (successMsg) {
+      const timer = setTimeout(() => {
+        setSuccessMsg('');
+      }, 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [successMsg, setSuccessMsg]);
+
+  useEffect(() => {
+    if (errorMsg) {
+      const timer = setTimeout(() => {
+        setErrorMsg('');
+      }, 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [errorMsg, setErrorMsg]);
+
   if (isCheckingAuth) {
     return (
       <div className="flex min-h-screen items-center justify-center p-6 bg-background">
@@ -104,15 +123,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       <div className="absolute top-0 left-1/4 w-[500px] h-[500px] rounded-full bg-primary/5 blur-[120px] pointer-events-none opacity-60 dark:opacity-30" />
       <div className="absolute bottom-10 right-1/4 w-[400px] h-[400px] rounded-full bg-fuchsia-500/5 blur-[120px] pointer-events-none opacity-60 dark:opacity-30" />
 
-      {/* Sidebar Navigation */}
-      <DashboardSidebar
-        activeTab={activeTab}
-        setActiveTab={handleTabChange}
-      />
+      {/* Sidebar Navigation — Hidden on mobile, visible md+ */}
+      <div className="hidden md:block">
+        <DashboardSidebar
+          activeTab={activeTab}
+          setActiveTab={handleTabChange}
+        />
+      </div>
 
       {/* Main Content Area */}
-      <main className="flex-1 h-screen overflow-y-auto px-6 md:px-10 pb-10 space-y-8 relative z-10">
-        <div className="sticky top-0 z-50 bg-background/80 backdrop-blur-md border-b border-border/20 pt-6 pb-4 -mx-6 md:-mx-10 px-6 md:px-10">
+      <main className="flex-1 h-screen overflow-y-auto px-4 md:px-10 pb-20 md:pb-10 space-y-8 relative z-10">
+        <div className="sticky top-0 z-50 bg-background/80 backdrop-blur-md border-b border-border/20 pt-6 pb-4 -mx-4 md:-mx-10 px-4 md:px-10">
           <DashboardHeader
             activeTab={activeTab}
             adminEmail={adminEmail}
@@ -136,6 +157,30 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           {children}
         </div>
       </main>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-card/95 border-t border-border/10 z-40 flex items-center justify-around text-muted-foreground">
+        <button onClick={() => handleTabChange('dashboard')} className={`flex flex-col items-center gap-1 bg-transparent border-none cursor-pointer px-3 py-1 ${activeTab === 'dashboard' ? 'text-primary' : 'text-muted-foreground'}`}>
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span className="text-[9px] font-bold uppercase tracking-wider">Logs</span>
+        </button>
+        <button onClick={() => handleTabChange('clients')} className={`flex flex-col items-center gap-1 bg-transparent border-none cursor-pointer px-3 py-1 ${activeTab === 'clients' ? 'text-primary' : 'text-muted-foreground'}`}>
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+          <span className="text-[9px] font-bold uppercase tracking-wider">OIDC</span>
+        </button>
+        <button onClick={() => handleTabChange('users')} className={`flex flex-col items-center gap-1 bg-transparent border-none cursor-pointer px-3 py-1 ${activeTab === 'users' ? 'text-primary' : 'text-muted-foreground'}`}>
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span className="text-[9px] font-bold uppercase tracking-wider">Users</span>
+        </button>
+        <button onClick={() => handleTabChange('gateway')} className={`flex flex-col items-center gap-1 bg-transparent border-none cursor-pointer px-3 py-1 ${activeTab === 'gateway' ? 'text-primary' : 'text-muted-foreground'}`}>
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span className="text-[9px] font-bold uppercase tracking-wider">Gateway</span>
+        </button>
+        <button onClick={() => handleTabChange('music')} className={`flex flex-col items-center gap-1 bg-transparent border-none cursor-pointer px-3 py-1 ${activeTab === 'music' ? 'text-primary' : 'text-muted-foreground'}`}>
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span className="text-[9px] font-bold uppercase tracking-wider">Music</span>
+        </button>
+      </nav>
 
       {/* Global Confirmation Dialog Modal */}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>

@@ -210,7 +210,7 @@ export function ClientsTab({
                     </Button>
                   </div>
                 </CardTitle>
-                <CardDescription className="text-[10px] font-mono mt-0.5">
+                <div className="text-[10px] font-mono mt-0.5 text-muted-foreground">
                   ID:{" "}
                   <Tooltip content="Click to Copy Client ID" delay={150}>
                     <span
@@ -223,7 +223,7 @@ export function ClientsTab({
                       {client.client_id}
                     </span>
                   </Tooltip>
-                </CardDescription>
+                </div>
               </CardHeader>
 
               <CardContent className="space-y-3 pt-0 text-xs flex-1">

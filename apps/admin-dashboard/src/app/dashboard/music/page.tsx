@@ -141,6 +141,7 @@ export default function MusicCatalogPage() {
 	const [playlistName, setPlaylistName] = useState('');
 	const [playlistCover, setPlaylistCover] = useState('');
 	const [playlistIsCollaborative, setPlaylistIsCollaborative] = useState(false);
+	const [uploadingField, setUploadingField] = useState<string | null>(null);
 
 	// Lyrics Sync states
 	const [syncSong, setSyncSong] = useState<Song | null>(null);
@@ -256,6 +257,73 @@ export default function MusicCatalogPage() {
 			}
 		} catch {
 			setErrorMsg('Failed to connect to gateway');
+		}
+	};
+
+	const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>, type: 'song' | 'album' | 'playlist') => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+
+		setUploadingField(type);
+		try {
+			// Tentukan folder dan bersihkan nama file
+			const cleanName = `${Date.now()}_${file.name.replace(/\s+/g, '_')}`;
+			const objectName = type === 'song' ? `songs/${cleanName}` : `covers/${cleanName}`;
+			const bucketName = 'backendify-media';
+
+			// 1. Minta Presigned PUT URL dari API Gateway
+			const headers = { 
+				'Content-Type': 'application/json',
+				'Authorization': `Bearer ${token}` 
+			};
+			
+			const presignedRes = await fetch(`${baseGatewayUrl}/api/storage/presigned`, {
+				method: 'POST',
+				headers,
+				body: JSON.stringify({
+					bucket: bucketName,
+					object: objectName
+				})
+			});
+
+			if (!presignedRes.ok) {
+				throw new Error('Failed to get upload signature');
+			}
+
+			const { url, object } = await presignedRes.json();
+			if (!url || !object) throw new Error('Empty upload URL or object name');
+
+			// 2. Unggah langsung ke MinIO S3 via Presigned URL
+			const uploadRes = await fetch(url, {
+				method: 'PUT',
+				headers: {
+					'Content-Type': file.type
+				},
+				body: file
+			});
+
+			if (!uploadRes.ok) {
+				throw new Error('Failed to upload file to storage');
+			}
+
+			// 3. Buat URL publik serving
+			const publicUrl = `${baseGatewayUrl}/api/storage/files/${object}`;
+			
+			if (type === 'song') {
+				setSongAudioURL(publicUrl);
+			} else if (type === 'album') {
+				setAlbumCover(publicUrl);
+			} else if (type === 'playlist') {
+				setPlaylistCover(publicUrl);
+			}
+
+			setSuccessMsg(`File uploaded successfully!`);
+		} catch (err: any) {
+			console.error(err);
+			setErrorMsg(err.message || 'Failed to upload file.');
+		} finally {
+			setUploadingField(null);
+			e.target.value = '';
 		}
 	};
 
@@ -947,8 +1015,36 @@ export default function MusicCatalogPage() {
 							<Input value={songTitle} onChange={e => setSongTitle(e.target.value)} required />
 						</div>
 						<div className="space-y-1">
-							<label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Audio URL</label>
-							<Input value={songAudioURL} onChange={e => setSongAudioURL(e.target.value)} placeholder="e.g. http://localhost:8082/songs/track.wav" required />
+							<div className="flex justify-between items-center">
+								<label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Audio File (or URL)</label>
+								{uploadingField === 'song' && <span className="text-[9px] text-primary animate-pulse font-bold">Uploading...</span>}
+							</div>
+							<div className="flex gap-2">
+								<Input 
+									value={songAudioURL} 
+									onChange={e => setSongAudioURL(e.target.value)} 
+									placeholder="Paste URL or upload file" 
+									required 
+									className="flex-1 text-xs"
+								/>
+								<div className="relative shrink-0">
+									<Button 
+										type="button" 
+										variant="outline" 
+										className="text-xs h-9 cursor-pointer border-border/40 bg-transparent hover:bg-muted/10"
+										disabled={uploadingField !== null}
+									>
+										Upload
+									</Button>
+									<input 
+										type="file" 
+										accept="audio/*" 
+										onChange={e => handleUploadFile(e, 'song')}
+										className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+										disabled={uploadingField !== null}
+									/>
+								</div>
+							</div>
 						</div>
 					</div>
 
@@ -1070,8 +1166,36 @@ export default function MusicCatalogPage() {
 							</select>
 						</div>
 						<div className="space-y-1">
-							<label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Cover Artwork URL (1:1 Ratio)</label>
-							<Input value={albumCover} onChange={e => setAlbumCover(e.target.value)} placeholder="http://..." />
+							<div className="flex justify-between items-center">
+								<label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Cover Artwork (or URL)</label>
+								{uploadingField === 'album' && <span className="text-[9px] text-primary animate-pulse font-bold">Uploading...</span>}
+							</div>
+							<div className="flex gap-2">
+								<Input 
+									value={albumCover} 
+									onChange={e => setAlbumCover(e.target.value)} 
+									placeholder="Paste URL or upload image" 
+									required 
+									className="flex-1 text-xs"
+								/>
+								<div className="relative shrink-0">
+									<Button 
+										type="button" 
+										variant="outline" 
+										className="text-xs h-9 cursor-pointer border-border/40 bg-transparent hover:bg-muted/10"
+										disabled={uploadingField !== null}
+									>
+										Upload
+									</Button>
+									<input 
+										type="file" 
+										accept="image/*" 
+										onChange={e => handleUploadFile(e, 'album')}
+										className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+										disabled={uploadingField !== null}
+									/>
+								</div>
+							</div>
 						</div>
 					</div>
 
@@ -1094,8 +1218,36 @@ export default function MusicCatalogPage() {
 						<Input value={playlistName} onChange={e => setPlaylistName(e.target.value)} placeholder="e.g. Hits Viral Indonesia" required />
 					</div>
 					<div className="space-y-1">
-						<label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Cover Artwork URL</label>
-						<Input value={playlistCover} onChange={e => setPlaylistCover(e.target.value)} placeholder="http://..." />
+						<div className="flex justify-between items-center">
+							<label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Cover Artwork (or URL)</label>
+							{uploadingField === 'playlist' && <span className="text-[9px] text-primary animate-pulse font-bold">Uploading...</span>}
+						</div>
+						<div className="flex gap-2">
+							<Input 
+								value={playlistCover} 
+								onChange={e => setPlaylistCover(e.target.value)} 
+								placeholder="Paste URL or upload image" 
+								required 
+								className="flex-1 text-xs"
+							/>
+							<div className="relative shrink-0">
+								<Button 
+									type="button" 
+									variant="outline" 
+									className="text-xs h-9 cursor-pointer border-border/40 bg-transparent hover:bg-muted/10"
+									disabled={uploadingField !== null}
+								>
+									Upload
+								</Button>
+								<input 
+									type="file" 
+									accept="image/*" 
+									onChange={e => handleUploadFile(e, 'playlist')}
+									className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+									disabled={uploadingField !== null}
+								/>
+							</div>
+						</div>
 					</div>
 					<div className="flex justify-end gap-3 pt-4 border-t border-border/20">
 						<Button variant="outline" type="button" onClick={() => setPlaylistModalOpen(false)}>Cancel</Button>

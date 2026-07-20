@@ -75,6 +75,7 @@ export default function GatewaySecurityPage() {
   // Phase 4 States
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [storageObjects, setStorageObjects] = useState<StorageObject[]>([]);
+  const [oidcClients, setOidcClients] = useState<any[]>([]);
 
   // Forms states
   const [newIp, setNewIp] = useState('');
@@ -161,6 +162,15 @@ export default function GatewaySecurityPage() {
       if (stRes.ok) {
         const stData = await stRes.json();
         setStorageObjects(stData);
+      }
+
+      // 7. Fetch OIDC Clients to map S3 storage objects to apps
+      const clientsRes = await fetch(`${baseGatewayUrl}/api/auth/api/admin/clients`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (clientsRes.ok) {
+        const clientsData = await clientsRes.json();
+        setOidcClients(clientsData.data || []);
       }
     } catch (err) {
       console.error('Failed to fetch gateway governance data:', err);
@@ -409,6 +419,38 @@ export default function GatewaySecurityPage() {
     } finally {
       setActionLoading(null);
     }
+  };
+
+  const getClientNameFromKey = (key: string): string => {
+    if (key.startsWith('clients/')) {
+      const parts = key.split('/');
+      const clientId = parts[1];
+      const client = oidcClients.find(c => c.client_id === clientId);
+      if (client) return client.client_name;
+      return clientId;
+    }
+    if (key.startsWith('songs/') || key.startsWith('lyrics/') || key.startsWith('covers/')) {
+      const musicClient = oidcClients.find(c => c.client_name.toLowerCase().includes('music') || c.client_id.includes('music'));
+      return musicClient ? musicClient.client_name : 'Music App';
+    }
+    if (key.startsWith('whatsapp/') || key.startsWith('media/')) {
+      const waClient = oidcClients.find(c => c.client_name.toLowerCase().includes('whatsapp') || c.client_id.includes('whatsapp'));
+      return waClient ? waClient.client_name : 'WhatsApp App';
+    }
+    return 'System / Shared';
+  };
+
+  const getClientBadgeStyle = (key: string): string => {
+    if (key.startsWith('clients/')) {
+      return 'border-primary text-primary text-[8px] px-1 py-0 uppercase font-bold';
+    }
+    if (key.startsWith('songs/') || key.startsWith('lyrics/') || key.startsWith('covers/')) {
+      return 'border-emerald-500 text-emerald-500 text-[8px] px-1.5 py-0.5 uppercase font-bold';
+    }
+    if (key.startsWith('whatsapp/') || key.startsWith('media/')) {
+      return 'border-indigo-400 text-indigo-400 text-[8px] px-1.5 py-0.5 uppercase font-bold';
+    }
+    return 'border-muted text-muted text-[8px] px-1.5 py-0.5 uppercase font-bold';
   };
 
   return (
@@ -917,6 +959,39 @@ export default function GatewaySecurityPage() {
               </div>
             </div>
 
+            {/* Storage Usage by Client Application (OIDC) */}
+            <div className="bg-background/20 border border-border/30 rounded-2xl p-4 space-y-3">
+              <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Storage Allocation by Client App</h4>
+              <div className="space-y-2">
+                {(() => {
+                  const clientUsage: Record<string, number> = {};
+                  storageObjects.forEach(obj => {
+                    const clientName = getClientNameFromKey(obj.key);
+                    clientUsage[clientName] = (clientUsage[clientName] || 0) + obj.size;
+                  });
+
+                  return Object.entries(clientUsage).map(([name, size]) => {
+                    const totalSize = storageObjects.reduce((acc, o) => acc + o.size, 0) || 1;
+                    const percent = Math.min(100, Math.round((size / totalSize) * 100));
+                    return (
+                      <div key={name} className="space-y-1">
+                        <div className="flex justify-between text-[10px] font-bold">
+                          <span className="text-foreground truncate max-w-[180px]">{name}</span>
+                          <span className="text-muted-foreground">{(size / (1024 * 1024)).toFixed(2)} MB ({percent}%)</span>
+                        </div>
+                        <div className="w-full bg-muted/20 h-1.5 rounded-full overflow-hidden">
+                          <div className="bg-primary h-full rounded-full" style={{ width: `${percent}%` }} />
+                        </div>
+                      </div>
+                    );
+                  });
+                })()}
+                {storageObjects.length === 0 && (
+                  <p className="text-[10px] text-muted-foreground italic text-center py-2">No storage distribution data available</p>
+                )}
+              </div>
+            </div>
+
             {/* Objects table */}
             <div className="border border-border/40 rounded-2xl overflow-hidden bg-background/30">
               <table className="min-w-full divide-y divide-border/20">
@@ -924,20 +999,26 @@ export default function GatewaySecurityPage() {
                   <tr>
                     <th scope="col" className="px-4 py-2.5 text-left text-[9px] font-bold text-muted-foreground uppercase tracking-wider font-sans">Object Name</th>
                     <th scope="col" className="px-4 py-2.5 text-left text-[9px] font-bold text-muted-foreground uppercase tracking-wider font-sans">File Size</th>
+                    <th scope="col" className="px-4 py-2.5 text-left text-[9px] font-bold text-muted-foreground uppercase tracking-wider font-sans">OIDC Client</th>
                     <th scope="col" className="px-4 py-2.5 text-right text-[9px] font-bold text-muted-foreground uppercase tracking-wider font-sans">Last Modified</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/20">
                   {storageObjects.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="px-4 py-6 text-center text-xs text-muted-foreground italic font-medium">No objects in default bucket.</td>
+                      <td colSpan={4} className="px-4 py-6 text-center text-xs text-muted-foreground italic font-medium">No objects in default bucket.</td>
                     </tr>
                   ) : (
                     storageObjects.slice(0, 5).map((obj) => (
                       <tr key={obj.key} className="hover:bg-muted/5">
-                        <td className="px-4 py-2.5 text-[10px] font-bold text-foreground truncate max-w-[180px]" title={obj.key}>{obj.key}</td>
+                        <td className="px-4 py-2.5 text-[10px] font-bold text-foreground truncate max-w-[150px]" title={obj.key}>{obj.key}</td>
                         <td className="px-4 py-2.5 text-[10px] font-mono text-zinc-300">
                           {(obj.size / 1024).toFixed(1)} KB
+                        </td>
+                        <td className="px-4 py-2.5 text-[10px] text-left">
+                          <Badge variant="outline" className={getClientBadgeStyle(obj.key)}>
+                            {getClientNameFromKey(obj.key)}
+                          </Badge>
                         </td>
                         <td className="px-4 py-2.5 text-[9px] text-muted-foreground text-right">
                           {new Date(obj.last_modified).toLocaleDateString()} {new Date(obj.last_modified).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
