@@ -1,20 +1,20 @@
 import React from 'react';
-import { 
-  Button, 
-  Card, 
-  CardHeader, 
-  CardTitle, 
-  CardDescription, 
-  CardContent, 
+import {
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
   CardFooter,
-  Dialog, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogDescription, 
-  Label, 
-  Input, 
-  Skeleton, 
-  Tooltip 
+  Dialog,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  Label,
+  Input,
+  Skeleton,
+  Tooltip
 } from '@monorepo/ui';
 import { Plus, RefreshCw, Trash2, AlertTriangle } from 'lucide-react';
 import { ClientApp } from '../types';
@@ -26,8 +26,6 @@ interface ClientsTabProps {
   setNewClientSecret: (secret: string) => void;
   newClientName: string;
   setNewClientName: (name: string) => void;
-  newClientId: string;
-  setNewClientId: (id: string) => void;
   newRedirectUrls: string;
   setNewRedirectUrls: (urls: string) => void;
   handleCreateClient: (e: React.FormEvent) => void;
@@ -45,8 +43,6 @@ export function ClientsTab({
   setNewClientSecret,
   newClientName,
   setNewClientName,
-  newClientId,
-  setNewClientId,
   newRedirectUrls,
   setNewRedirectUrls,
   handleCreateClient,
@@ -72,10 +68,14 @@ export function ClientsTab({
       {/* New Client Creation Modal */}
       <Dialog open={showClientModal} onOpenChange={setShowClientModal}>
         <DialogHeader>
-          <DialogTitle>Register Client App</DialogTitle>
-          <DialogDescription>Add redirect URLs and client scopes authorization details.</DialogDescription>
+          <DialogTitle>{newClientSecret ? "Client Secret Generated" : "Register Client App"}</DialogTitle>
+          <DialogDescription>
+            {newClientSecret 
+              ? "Copy your new credentials. They will not be displayed again." 
+              : "Add redirect URLs and client scopes authorization details."}
+          </DialogDescription>
         </DialogHeader>
-        
+
         {newClientSecret ? (
           <div className="space-y-4 pt-2">
             <div className="bg-emerald-500/10 border border-emerald-500/30 p-3.5 rounded-lg text-emerald-600 dark:text-emerald-400 text-xs space-y-1">
@@ -103,16 +103,6 @@ export function ClientsTab({
                 placeholder="My Client Application"
                 value={newClientName}
                 onChange={(e) => setNewClientName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Client ID</Label>
-              <Input
-                type="text"
-                placeholder="unique-client-id"
-                value={newClientId}
-                onChange={(e) => setNewClientId(e.target.value)}
                 required
               />
             </div>
@@ -149,7 +139,7 @@ export function ClientsTab({
                 <CardDescription className="text-[10px] font-mono mt-0.5">
                   ID:{" "}
                   <Tooltip content="Click to Copy Client ID" delay={150}>
-                    <span 
+                    <span
                       className="text-primary font-bold cursor-pointer hover:underline"
                       onClick={() => {
                         navigator.clipboard.writeText(client.client_id);
@@ -161,7 +151,7 @@ export function ClientsTab({
                   </Tooltip>
                 </CardDescription>
               </CardHeader>
-              
+
               <CardContent className="space-y-3 pt-0 text-xs flex-1">
                 <div className="border-t border-border/10 pt-3 space-y-1">
                   <strong className="block text-[9px] font-bold text-muted-foreground uppercase tracking-wider">Allowed Redirect URLs:</strong>

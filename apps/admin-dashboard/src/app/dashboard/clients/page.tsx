@@ -12,8 +12,6 @@ export default function ClientsPage() {
     setNewClientSecret,
     newClientName,
     setNewClientName,
-    newClientId,
-    setNewClientId,
     newRedirectUrls,
     setNewRedirectUrls,
     handleCreateClient,
@@ -32,8 +30,6 @@ export default function ClientsPage() {
       setNewClientSecret={setNewClientSecret}
       newClientName={newClientName}
       setNewClientName={setNewClientName}
-      newClientId={newClientId}
-      setNewClientId={setNewClientId}
       newRedirectUrls={newRedirectUrls}
       setNewRedirectUrls={setNewRedirectUrls}
       handleCreateClient={handleCreateClient}

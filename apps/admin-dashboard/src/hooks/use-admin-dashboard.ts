@@ -57,7 +57,6 @@ export function useAdminDashboard() {
   // --- OIDC Clients ---
   const [clients, setClients] = useState<ClientApp[]>([]);
   const [newClientName, setNewClientName] = useState('');
-  const [newClientId, setNewClientId] = useState('');
   const [newRedirectUrls, setNewRedirectUrls] = useState('http://localhost:3000/callback');
   const [newClientSecret, setNewClientSecret] = useState('');
   const [showClientModal, setShowClientModal] = useState(false);
@@ -411,7 +410,7 @@ export function useAdminDashboard() {
         token,
         {
           method: 'POST',
-          body: JSON.stringify({ client_name: newClientName, client_id: newClientId, redirect_urls: redirectUrlsArray, is_pkce_required: false }),
+          body: JSON.stringify({ client_name: newClientName, redirect_urls: redirectUrlsArray, is_pkce_required: false }),
         }
       );
       setNewClientSecret(result.data.client_secret);
@@ -419,7 +418,6 @@ export function useAdminDashboard() {
       toast({ title: 'App Registered', description: 'Copy the client secret immediately.', variant: 'success' });
       fetchClients(token);
       setNewClientName('');
-      setNewClientId('');
     } catch (err) {
       handleError('Error', err);
     }
@@ -443,20 +441,27 @@ export function useAdminDashboard() {
     );
   };
 
-  const handleRegenerateSecret = async (id: string) => {
-    clearFeedback();
-    try {
-      const result = await apiRequest<{ data: { client_secret: string } }>(
-        `${API_URL}/api/admin/clients/${id}/regenerate-secret`,
-        token,
-        { method: 'POST' }
-      );
-      setNewClientSecret(result.data.client_secret);
-      setSuccessMsg('Secret regenerated! Copy it immediately.');
-      toast({ title: 'Secret Regenerated', description: 'Copy the new secret immediately.', variant: 'success' });
-    } catch (err) {
-      handleError('Error', err);
-    }
+  const handleRegenerateSecret = (id: string) => {
+    askConfirmation(
+      'Regenerate Client Secret',
+      'Are you sure you want to regenerate the client secret? The existing secret will be immediately invalidated and all active integrations using it will fail.',
+      async () => {
+        clearFeedback();
+        try {
+          const result = await apiRequest<{ data: { client_secret: string } }>(
+            `${API_URL}/api/admin/clients/${id}/regenerate-secret`,
+            token,
+            { method: 'POST' }
+          );
+          setNewClientSecret(result.data.client_secret);
+          setShowClientModal(true);
+          setSuccessMsg('Secret regenerated! Copy it immediately.');
+          toast({ title: 'Secret Regenerated', description: 'Copy the new secret immediately.', variant: 'success' });
+        } catch (err) {
+          handleError('Error', err);
+        }
+      }
+    );
   };
 
   // ---------------------------------------------------------------------------
@@ -684,7 +689,6 @@ export function useAdminDashboard() {
     dataLoading,
     clients,
     newClientName, setNewClientName,
-    newClientId, setNewClientId,
     newRedirectUrls, setNewRedirectUrls,
     newClientSecret, setNewClientSecret,
     showClientModal, setShowClientModal,
