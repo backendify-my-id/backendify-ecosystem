@@ -203,12 +203,12 @@ func AuthMiddleware(log *logger.Logger, next http.Handler) http.Handler {
 			scopes = ""
 		}
 
-		// Enforce authentication for WhatsApp Gateway routes
-		if strings.HasPrefix(r.URL.Path, "/api/whatsapp") {
+		// Enforce authentication for WhatsApp & Music Gateway routes
+		if strings.HasPrefix(r.URL.Path, "/api/whatsapp") || strings.HasPrefix(r.URL.Path, "/api/music") {
 			if consumerRole == "public" || consumerRole == "guest" || consumerTier == "guest" {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusUnauthorized)
-				w.Write([]byte(`{"error": "Unauthorized: Valid API Key or Session token required to access WhatsApp Gateway"}`))
+				w.Write([]byte(`{"error": "Unauthorized: Valid API Key or Session token required"}`))
 				return
 			}
 		}

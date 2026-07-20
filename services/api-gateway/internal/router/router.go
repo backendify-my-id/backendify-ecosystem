@@ -163,7 +163,7 @@ func (gr *GatewayRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			gr.handleGetTransactions(w, r)
 			return
 		}
-		if r.URL.Path == "/api/gateway/storage/objects" && r.Method == http.MethodGet {
+		if r.URL.Path == "/api/gateway/storage/objects" && (r.Method == http.MethodGet || r.Method == http.MethodDelete) {
 			gr.handleGetStorageObjects(w, r)
 			return
 		}
@@ -1806,7 +1806,19 @@ func (gr *GatewayRouter) handleGetTransactions(w http.ResponseWriter, r *http.Re
 }
 
 func (gr *GatewayRouter) handleGetStorageObjects(w http.ResponseWriter, r *http.Request) {
-	resp, err := http.Get("http://localhost:8082/api/storage/objects")
+	client := &http.Client{Timeout: 10 * time.Second}
+	req, err := http.NewRequest(r.Method, "http://localhost:8082/api/storage/objects", r.Body)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error": "failed to build request"}`))
+		return
+	}
+	for k, vv := range r.Header {
+		for _, v := range vv {
+			req.Header.Add(k, v)
+		}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(`{"error": "Storage service offline"}`))
