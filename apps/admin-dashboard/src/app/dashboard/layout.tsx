@@ -75,6 +75,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     ? 'profile'
     : pathname.startsWith('/dashboard/gateway')
     ? 'gateway'
+    : pathname.startsWith('/dashboard/music')
+    ? 'music'
     : 'dashboard';
 
   const handleTabChange = (tab: TabType) => {
@@ -84,6 +86,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     else if (tab === 'audit_logs') router.push('/dashboard/audit-logs');
     else if (tab === 'profile') router.push('/dashboard/profile');
     else if (tab === 'gateway') router.push('/dashboard/gateway');
+    else if (tab === 'music') router.push('/dashboard/music');
   };
 
   return (
@@ -149,7 +152,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           <Button
             variant="outline"
             onClick={() => setConfirmOpen(false)}
-            className="text-xs font-semibold hover:bg-muted/10 text-foreground"
+             className="text-xs font-semibold text-foreground"
           >
             Cancel
           </Button>

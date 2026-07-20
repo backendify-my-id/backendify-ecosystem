@@ -52,6 +52,7 @@ export function DashboardHeader({ activeTab, adminEmail }: DashboardHeaderProps)
             {activeTab === 'users' && 'User Directory'}
             {activeTab === 'audit_logs' && 'Security Audit'}
             {activeTab === 'profile' && 'My Profile'}
+            {activeTab === 'music' && 'Music Catalog'}
           </span>
         </div>
         <h2 className="text-xl font-extrabold tracking-tight text-foreground">
@@ -60,6 +61,7 @@ export function DashboardHeader({ activeTab, adminEmail }: DashboardHeaderProps)
           {activeTab === 'users' && 'User Directory Management'}
           {activeTab === 'audit_logs' && 'Security Audit Log Center'}
           {activeTab === 'profile' && 'Admin Account Settings'}
+          {activeTab === 'music' && 'Music Content & Catalog Management'}
         </h2>
       </div>
 

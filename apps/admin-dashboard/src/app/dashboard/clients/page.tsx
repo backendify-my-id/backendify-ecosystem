@@ -15,11 +15,16 @@ export default function ClientsPage() {
     newRedirectUrls,
     setNewRedirectUrls,
     handleCreateClient,
+    handleUpdateClient,
     dataLoading,
     clients,
     handleRegenerateSecret,
     handleDeleteClient,
-    toast
+    toast,
+    newClientPkce,
+    setNewClientPkce,
+    editingClient,
+    setEditingClient
   } = useAdminDashboardContext();
 
   return (
@@ -33,11 +38,16 @@ export default function ClientsPage() {
       newRedirectUrls={newRedirectUrls}
       setNewRedirectUrls={setNewRedirectUrls}
       handleCreateClient={handleCreateClient}
+      handleUpdateClient={handleUpdateClient}
       dataLoading={dataLoading}
       clients={clients}
       handleRegenerateSecret={handleRegenerateSecret}
       handleDeleteClient={handleDeleteClient}
       toast={toast}
+      newClientPkce={newClientPkce}
+      setNewClientPkce={setNewClientPkce}
+      editingClient={editingClient}
+      setEditingClient={setEditingClient}
     />
   );
 }

@@ -967,7 +967,7 @@ export default function GatewaySecurityPage() {
           <Button
             variant="outline"
             onClick={() => setConfirmOpen(false)}
-            className="text-xs font-semibold hover:bg-muted/10 text-foreground"
+            className="text-xs font-semibold text-foreground"
           >
             Cancel
           </Button>

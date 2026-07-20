@@ -56,4 +56,4 @@ export interface SessionData {
 }
 
 /** Shared tab identifier for the admin dashboard navigation. */
-export type TabType = 'dashboard' | 'clients' | 'users' | 'audit_logs' | 'profile' | 'gateway';
+export type TabType = 'dashboard' | 'clients' | 'users' | 'audit_logs' | 'profile' | 'gateway' | 'music';

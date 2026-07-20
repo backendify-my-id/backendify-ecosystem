@@ -14,9 +14,10 @@ import {
   Label,
   Input,
   Skeleton,
-  Tooltip
+  Tooltip,
+  Badge
 } from '@monorepo/ui';
-import { Plus, RefreshCw, Trash2, AlertTriangle } from 'lucide-react';
+import { Plus, RefreshCw, Trash2, AlertTriangle, Edit, Eye } from 'lucide-react';
 import { ClientApp } from '../types';
 
 interface ClientsTabProps {
@@ -34,6 +35,11 @@ interface ClientsTabProps {
   handleRegenerateSecret: (id: string) => void;
   handleDeleteClient: (id: string) => void;
   toast: (msg: any) => void;
+  newClientPkce: boolean;
+  setNewClientPkce: (pkce: boolean) => void;
+  editingClient: ClientApp | null;
+  setEditingClient: (client: ClientApp | null) => void;
+  handleUpdateClient: (e: React.FormEvent) => void;
 }
 
 export function ClientsTab({
@@ -51,7 +57,13 @@ export function ClientsTab({
   handleRegenerateSecret,
   handleDeleteClient,
   toast,
+  newClientPkce,
+  setNewClientPkce,
+  editingClient,
+  setEditingClient,
+  handleUpdateClient,
 }: ClientsTabProps) {
+  const [showSecretInfoOpen, setShowSecretInfoOpen] = React.useState(false);
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
@@ -65,13 +77,26 @@ export function ClientsTab({
         </Button>
       </div>
 
-      {/* New Client Creation Modal */}
-      <Dialog open={showClientModal} onOpenChange={setShowClientModal}>
+      {/* New Client Creation / Editing Modal */}
+      <Dialog
+        open={showClientModal}
+        onOpenChange={(open) => {
+          setShowClientModal(open);
+          if (!open) {
+            setEditingClient(null);
+            setNewClientName('');
+            setNewRedirectUrls('http://localhost:3000/callback');
+            setNewClientPkce(true);
+          }
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>{newClientSecret ? "Client Secret Generated" : "Register Client App"}</DialogTitle>
+          <DialogTitle>{newClientSecret ? "Client Secret Generated" : editingClient ? "Edit Client App" : "Register Client App"}</DialogTitle>
           <DialogDescription>
             {newClientSecret 
               ? "Copy your new credentials. They will not be displayed again." 
+              : editingClient 
+              ? "Update redirect URLs and client scopes authorization details."
               : "Add redirect URLs and client scopes authorization details."}
           </DialogDescription>
         </DialogHeader>
@@ -88,14 +113,14 @@ export function ClientsTab({
               </code>
             </div>
             <Button
-              onClick={() => { setShowClientModal(false); setNewClientSecret(''); }}
+              onClick={() => { setShowClientModal(false); setNewClientSecret(''); setEditingClient(null); }}
               className="w-full h-10 text-xs font-bold transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]"
             >
               Done & Close
             </Button>
           </div>
         ) : (
-          <form onSubmit={handleCreateClient} className="space-y-4 pt-2">
+          <form onSubmit={editingClient ? handleUpdateClient : handleCreateClient} className="space-y-4 pt-2">
             <div className="space-y-1.5">
               <Label>Application Name</Label>
               <Input
@@ -116,9 +141,36 @@ export function ClientsTab({
                 required
               />
             </div>
+            <div className="flex items-center gap-2 py-1 select-none">
+              <input
+                type="checkbox"
+                id="new_client_pkce"
+                checked={newClientPkce}
+                onChange={(e) => setNewClientPkce(e.target.checked)}
+                className="cursor-pointer"
+              />
+              <Label htmlFor="new_client_pkce" className="text-xs text-foreground cursor-pointer font-bold">
+                PKCE Verification Required
+              </Label>
+            </div>
             <div className="flex gap-3 pt-2">
-              <Button type="submit" className="flex-1 h-10 text-xs font-bold transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">Create App</Button>
-              <Button type="button" variant="outline" onClick={() => setShowClientModal(false)} className="flex-1 h-10 text-xs font-bold border-border/60 transition-all duration-300 hover:bg-muted/10">Cancel</Button>
+              <Button type="submit" className="flex-1 h-10 text-xs font-bold transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
+                {editingClient ? "Save Changes" : "Create App"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setShowClientModal(false);
+                  setEditingClient(null);
+                  setNewClientName('');
+                  setNewRedirectUrls('http://localhost:3000/callback');
+                  setNewClientPkce(true);
+                }}
+                className="flex-1 h-10 text-xs font-bold border-border/60"
+              >
+                Cancel
+              </Button>
             </div>
           </form>
         )}
@@ -135,7 +187,29 @@ export function ClientsTab({
           {clients.map(client => (
             <Card key={client.id} className="bg-card/85 border-border/40 flex flex-col justify-between hover:border-primary/45 hover:scale-[1.02] hover:-translate-y-[2px] hover:shadow-lg hover:shadow-primary/5 transition-[transform,shadow] duration-200">
               <CardHeader className="pb-3">
-                <CardTitle className="text-xs font-bold text-foreground truncate">{client.client_name}</CardTitle>
+                <CardTitle className="text-xs font-bold text-foreground truncate flex items-center justify-between gap-2">
+                  <span>{client.client_name}</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Badge variant="outline" className={`text-[8px] font-extrabold uppercase ${client.is_pkce_required ? 'border-primary text-primary bg-primary/5' : 'border-amber-500 text-amber-500 bg-amber-500/5'}`}>
+                      {client.is_pkce_required ? 'PKCE' : 'Secret Key'}
+                    </Badge>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-6 w-6 text-muted-foreground hover:text-foreground border-none bg-transparent hover:bg-muted/10 cursor-pointer"
+                      onClick={() => {
+                        setEditingClient(client);
+                        setNewClientName(client.client_name);
+                        setNewRedirectUrls(client.redirect_urls ? client.redirect_urls.join(',') : '');
+                        setNewClientPkce(client.is_pkce_required);
+                        setShowClientModal(true);
+                      }}
+                      title="Edit App Settings"
+                    >
+                      <Edit className="h-3 w-3" />
+                    </Button>
+                  </div>
+                </CardTitle>
                 <CardDescription className="text-[10px] font-mono mt-0.5">
                   ID:{" "}
                   <Tooltip content="Click to Copy Client ID" delay={150}>
@@ -164,6 +238,22 @@ export function ClientsTab({
                   ) : (
                     <span className="text-destructive text-[10px] font-bold">No redirect URLs configured.</span>
                   )}
+                </div>
+                <div className="border-t border-border/10 pt-3 space-y-1">
+                  <strong className="block text-[9px] font-bold text-muted-foreground uppercase tracking-wider">Client Secret:</strong>
+                  <div className="flex items-center justify-between gap-2 bg-muted/10 border border-border/20 px-2.5 py-1 rounded-lg">
+                    <span className="font-mono text-[10px] text-muted-foreground">••••••••••••••••</span>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      type="button"
+                      className="h-5 w-5 hover:bg-muted/20 border-none cursor-pointer flex items-center justify-center shrink-0"
+                      onClick={() => setShowSecretInfoOpen(true)}
+                      title="Show Secret Key Info"
+                    >
+                      <Eye className="h-3 w-3 text-muted-foreground" />
+                    </Button>
+                  </div>
                 </div>
               </CardContent>
 
@@ -202,6 +292,26 @@ export function ClientsTab({
           </CardContent>
         </Card>
       )}
+
+      {/* Security Warning Dialog for Hashed Secret */}
+      <Dialog open={showSecretInfoOpen} onOpenChange={setShowSecretInfoOpen}>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-amber-500 text-sm font-bold uppercase">
+            <AlertTriangle className="h-4 w-4" />
+            Security Notice: Hashed Secret
+          </DialogTitle>
+          <DialogDescription className="text-xs pt-2 leading-relaxed">
+            Untuk menjaga aspek keamanan sistem OIDC, **Secret Key (Client Secret)** disimpan menggunakan algoritma hashing satu arah (**bcrypt/argon2id**) di database.
+            <br /><br />
+            Secret Key **tidak dapat dibaca kembali** setelah dialog ditutup. Jika Anda kehilangan Secret Key, silakan klik tombol **"Regen Secret"** pada kartu aplikasi klien untuk membuat Secret Key baru.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex justify-end pt-4 border-t border-border/20">
+          <Button onClick={() => setShowSecretInfoOpen(false)} className="bg-primary text-white text-xs">
+            Paham & Tutup
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

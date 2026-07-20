@@ -60,6 +60,8 @@ export function useAdminDashboard() {
   const [newRedirectUrls, setNewRedirectUrls] = useState('http://localhost:3000/callback');
   const [newClientSecret, setNewClientSecret] = useState('');
   const [showClientModal, setShowClientModal] = useState(false);
+  const [newClientPkce, setNewClientPkce] = useState(true);
+  const [editingClient, setEditingClient] = useState<ClientApp | null>(null);
 
   // --- Users ---
   const [users, setUsers] = useState<UserAccount[]>([]);
@@ -410,7 +412,11 @@ export function useAdminDashboard() {
         token,
         {
           method: 'POST',
-          body: JSON.stringify({ client_name: newClientName, redirect_urls: redirectUrlsArray, is_pkce_required: false }),
+          body: JSON.stringify({
+            client_name: newClientName,
+            redirect_urls: redirectUrlsArray,
+            is_pkce_required: newClientPkce
+          }),
         }
       );
       setNewClientSecret(result.data.client_secret);
@@ -418,6 +424,38 @@ export function useAdminDashboard() {
       toast({ title: 'App Registered', description: 'Copy the client secret immediately.', variant: 'success' });
       fetchClients(token);
       setNewClientName('');
+      setNewClientPkce(true); // Reset to default true
+    } catch (err) {
+      handleError('Error', err);
+    }
+  };
+
+  const handleUpdateClient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingClient) return;
+    clearFeedback();
+    try {
+      const redirectUrlsArray = newRedirectUrls.split(',').map(u => u.trim());
+      await apiRequest(
+        `${API_URL}/api/admin/clients/${editingClient.id}`,
+        token,
+        {
+          method: 'PUT',
+          body: JSON.stringify({
+            client_name: newClientName,
+            redirect_urls: redirectUrlsArray,
+            is_pkce_required: newClientPkce
+          }),
+        }
+      );
+      setSuccessMsg('Client App updated successfully!');
+      toast({ title: 'App Updated', description: 'Client App updated successfully.', variant: 'success' });
+      fetchClients(token);
+      setShowClientModal(false);
+      setEditingClient(null);
+      setNewClientName('');
+      setNewRedirectUrls('http://localhost:3000/callback');
+      setNewClientPkce(true);
     } catch (err) {
       handleError('Error', err);
     }
@@ -692,6 +730,8 @@ export function useAdminDashboard() {
     newRedirectUrls, setNewRedirectUrls,
     newClientSecret, setNewClientSecret,
     showClientModal, setShowClientModal,
+    newClientPkce, setNewClientPkce,
+    editingClient, setEditingClient,
     users,
     auditLogs,
     auditActionFilter, setAuditActionFilter,
@@ -706,7 +746,7 @@ export function useAdminDashboard() {
     mfaSecret, mfaUrl, mfaVerificationCode, setMfaVerificationCode, mfaSetupVisible,
     confirmOpen, setConfirmOpen, confirmTitle, confirmDesc, confirmAction, askConfirmation,
     handleAdminLogin, handleAdminLogout,
-    handleCreateClient, handleDeleteClient, handleRegenerateSecret,
+    handleCreateClient, handleUpdateClient, handleDeleteClient, handleRegenerateSecret,
     handleUpdateUserStatus, handleUpdateUserRole, handleUnlockUser, handleDeleteUser,
     handleAuditSearchSubmit, handleCreateNotification, handleMarkAllNotificationsRead,
     handleUpdateProfile, handleInitiateMfa, handleVerifyAndEnableMfa, handleDisableMfa,
