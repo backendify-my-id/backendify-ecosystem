@@ -223,10 +223,23 @@ export default function DeveloperPage() {
     setLoadingDev(true);
     clearFeedback();
     try {
+      let userId = '';
+      if (token) {
+        try {
+          const parts = token.split('.');
+          if (parts.length === 3) {
+            const payload = JSON.parse(atob(parts[1]));
+            userId = payload.sub || '';
+          }
+        } catch (e) {
+          console.warn('Failed to parse token for sub claim:', e);
+        }
+      }
+
       const res = await fetch(`${PORTAL_URL}/portal/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, tier: selectedTier })
+        body: JSON.stringify({ id: userId, email, tier: selectedTier })
       });
       const result = await res.json();
       if (res.ok) {
@@ -457,7 +470,7 @@ export default function DeveloperPage() {
                     <div className="space-y-2">
                       <Label className="text-xs font-bold text-muted-foreground uppercase">Configure Scope Permissions:</Label>
                       <div className="flex flex-wrap gap-2 pt-1">
-                        {['*', 'read:profile', 'write:payment'].map(scope => (
+                        {['*', 'whatsapp', 'read:profile', 'write:payment'].map(scope => (
                           <button
                             key={scope}
                             type="button"

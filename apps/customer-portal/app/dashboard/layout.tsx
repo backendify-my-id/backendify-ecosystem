@@ -47,6 +47,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         await fetch(API_URL + '/api/logout', {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${savedToken}` },
+          credentials: 'include',
         });
       } catch {
         console.warn('Logout request failed or backend unreachable');

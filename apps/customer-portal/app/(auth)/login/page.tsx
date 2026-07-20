@@ -20,6 +20,30 @@ function LoginContent() {
   const codeChallengeMethod = searchParams.get('code_challenge_method') || '';
 
   const isOidcFlow = clientId !== '' && redirectUri !== '';
+  const [resolvedClientName, setResolvedClientName] = useState('');
+  const [isFetchingClient, setIsFetchingClient] = useState(isOidcFlow);
+
+  useEffect(() => {
+    if (clientId) {
+      setIsFetchingClient(true);
+      fetch(`${API_URL}/oauth/client-info?client_id=${encodeURIComponent(clientId)}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.success && data.client_name) {
+            setResolvedClientName(data.client_name);
+          } else {
+            setResolvedClientName(clientId);
+          }
+        })
+        .catch((err) => {
+          console.warn('Failed to fetch client info:', err);
+          setResolvedClientName(clientId);
+        })
+        .finally(() => {
+          setIsFetchingClient(false);
+        });
+    }
+  }, [clientId]);
 
   // Forms state
   const [email, setEmail] = useState('');
@@ -42,6 +66,7 @@ function LoginContent() {
       const response = await fetch(API_URL + '/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           email,
           password,
@@ -64,7 +89,7 @@ function LoginContent() {
       } else {
         const token = result.data.access_token;
         const refreshToken = result.data.refresh_token;
-        
+
         // Save tokens locally
         localStorage.setItem('token', token);
         localStorage.setItem('refresh_token', refreshToken);
@@ -91,10 +116,11 @@ function LoginContent() {
     try {
       const response = await fetch(API_URL + '/api/login/mfa', {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${mfaToken}`
         },
+        credentials: 'include',
         body: JSON.stringify({
           code: mfaCode,
           remember_me: true
@@ -144,13 +170,21 @@ function LoginContent() {
             Backendify <span className="text-primary">IdP</span>
           </CardTitle>
           <CardDescription>
-            {isOidcFlow 
-              ? `Sign in to authorize access for client app "${clientId}"`
-              : 'Sign in to access your secure developer gateway'
-            }
+            {isOidcFlow ? (
+              isFetchingClient ? (
+                <span className="inline-flex items-center justify-center gap-1.5 text-muted-foreground w-full">
+                  Sign in to authorize access for client app{" "}
+                  <span className="inline-block h-3.5 w-24 bg-muted-foreground/20 animate-pulse rounded" />
+                </span>
+              ) : (
+                `Sign in to authorize access for client app "${resolvedClientName}"`
+              )
+            ) : (
+              'Sign in to access your secure developer gateway'
+            )}
           </CardDescription>
         </CardHeader>
-        
+
         <CardContent className="space-y-4">
           {errorMsg && (
             <Banner variant="error" onClose={() => setErrorMsg('')}>
@@ -199,8 +233,8 @@ function LoginContent() {
 
               <div className="text-center mt-4 text-sm text-muted-foreground">
                 Don't have an account?{' '}
-                <a 
-                  href={`/register${isOidcFlow ? `?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=${responseType}&scope=${scope}&state=${state}&code_challenge=${codeChallenge}&code_challenge_method=${codeChallengeMethod}` : ''}`} 
+                <a
+                  href={`/register${isOidcFlow ? `?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=${responseType}&scope=${scope}&state=${state}&code_challenge=${codeChallenge}&code_challenge_method=${codeChallengeMethod}` : ''}`}
                   className="font-bold text-primary hover:underline"
                 >
                   Sign Up
