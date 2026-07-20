@@ -68,6 +68,19 @@ services:
     networks:
       - backendify-network
 
+  meilisearch:
+    image: getmeili/meilisearch:latest
+    container_name: backendify-meilisearch
+    ports:
+      - "7700:7700"
+    environment:
+      - MEILI_MASTER_KEY=masterKeySecretNoTypo
+      - MEILI_ENV=development
+    volumes:
+      - meilidata:/meili_data
+    networks:
+      - backendify-network
+
 networks:
   backendify-network:
     driver: bridge
@@ -78,4 +91,6 @@ volumes:
   redisdata:
     driver: local
   miniodata:
+    driver: local
+  meilidata:
     driver: local

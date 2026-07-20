@@ -83,6 +83,32 @@ const SERVICES = [
     desc: 'WhatsApp device connector, contact database & queue broadcast portal'
   },
   {
+    id: 'music-backend',
+    name: 'Go Music Backend',
+    type: 'backend',
+    port: 8602,
+    cwd: 'services/music-backend',
+    command: 'go run cmd/api/main.go',
+    desc: 'Golang streaming music engine API'
+  },
+  {
+    id: 'meilisearch',
+    name: 'Meilisearch Search Engine',
+    type: 'database',
+    port: 7700,
+    command: 'docker-compose up -d meilisearch',
+    desc: 'Lightweight search database engine'
+  },
+  {
+    id: 'music-app',
+    name: 'Music Client App (Next.js)',
+    type: 'frontend',
+    port: 7503,
+    cwd: 'apps/music-app',
+    command: 'npm run dev',
+    desc: 'Client-facing adaptive HLS music streaming PWA portal'
+  },
+  {
     id: 'payment-gateway',
     name: 'Payment Gateway (Go)',
     type: 'backend',
@@ -542,44 +568,44 @@ function getHtmlContent() {
       background: var(--card-bg);
       border: 1px solid var(--card-border);
       border-radius: 12px;
-      padding: 1.25rem;
+      padding: 0.85rem 1rem;
       backdrop-filter: blur(10px);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      transition: transform 0.2s, border-color 0.2s;
+      transition: border-color 0.15s;
     }
 
     .card:hover {
-      border-color: rgba(99, 102, 241, 0.3);
+      border-color: rgba(99, 102, 241, 0.4);
     }
 
     .card-header {
       display: flex;
       justify-content: space-between;
-      align-items: start;
-      margin-bottom: 0.5rem;
+      align-items: center;
+      margin-bottom: 0.25rem;
     }
 
     .card-title {
-      font-size: 1.05rem;
+      font-size: 0.95rem;
       font-weight: 700;
     }
 
     .card-port {
-      font-size: 0.75rem;
+      font-size: 0.7rem;
       background: rgba(255, 255, 255, 0.05);
-      padding: 0.2rem 0.5rem;
+      padding: 0.15rem 0.4rem;
       border-radius: 4px;
       font-family: monospace;
       color: var(--muted);
     }
 
     .card-desc {
-      font-size: 0.85rem;
+      font-size: 0.78rem;
       color: var(--muted);
-      margin-bottom: 1.25rem;
-      line-height: 1.4;
+      margin-bottom: 0.75rem;
+      line-height: 1.35;
     }
 
     .card-footer {
@@ -681,6 +707,8 @@ function getHtmlContent() {
       padding: 1.5rem;
       height: calc(100vh - 12rem);
       min-height: 450px;
+      position: sticky;
+      top: 90px;
     }
 
     .console-header {
@@ -812,6 +840,7 @@ function getHtmlContent() {
     <span>Quick Links:</span>
     <a href="http://localhost:7501" target="_blank">Customer Portal (7501) ↗</a>
     <a href="http://localhost:7500" target="_blank">Admin Dashboard (7500) ↗</a>
+    <a href="http://localhost:7503" target="_blank">Music App (7503) ↗</a>
     <a href="http://localhost:8600/api/health" target="_blank">Identity API Health (8600) ↗</a>
     <a href="http://localhost:8601/portal/" target="_blank">API Gateway Portal (8601) ↗</a>
     <a href="http://localhost:9001" target="_blank">MinIO Storage Console (9001) ↗</a>
@@ -820,7 +849,15 @@ function getHtmlContent() {
   <main>
     <!-- Services Cards -->
     <div>
-      <h3 class="section-title">Ecosystem Processes</h3>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem; border-bottom: 1px solid var(--card-border); padding-bottom: 0.5rem;">
+        <h3 class="section-title" style="margin-bottom: 0;">Ecosystem Processes</h3>
+        <div style="display: flex; gap: 0.4rem;">
+          <button class="filter-btn btn-primary" onclick="setServiceCategory('all')" id="cat-all" style="padding: 0.35rem 0.75rem; font-size: 0.75rem; border-radius: 6px;">All</button>
+          <button class="filter-btn btn-outline" onclick="setServiceCategory('frontend')" id="cat-frontend" style="padding: 0.35rem 0.75rem; font-size: 0.75rem; border-radius: 6px;">Frontends</button>
+          <button class="filter-btn btn-outline" onclick="setServiceCategory('backend')" id="cat-backend" style="padding: 0.35rem 0.75rem; font-size: 0.75rem; border-radius: 6px;">Backends</button>
+          <button class="filter-btn btn-outline" onclick="setServiceCategory('database')" id="cat-database" style="padding: 0.35rem 0.75rem; font-size: 0.75rem; border-radius: 6px;">Infra</button>
+        </div>
+      </div>
       <div class="services-grid" id="services-container">
         <!-- Rendered by JS -->
       </div>
@@ -857,7 +894,22 @@ function getHtmlContent() {
   <script>
     let services = [];
     let currentFilter = 'all';
+    let selectedCategory = 'all';
     let logs = [];
+
+    function setServiceCategory(cat) {
+      selectedCategory = cat;
+      ['all', 'frontend', 'backend', 'database'].forEach(c => {
+        const btn = document.getElementById(\`cat-\${c}\`);
+        if (!btn) return;
+        if (c === cat) {
+          btn.className = 'filter-btn btn-primary';
+        } else {
+          btn.className = 'filter-btn btn-outline';
+        }
+      });
+      renderServices();
+    }
 
     // Load Services Status
     async function loadStatus() {
@@ -874,7 +926,8 @@ function getHtmlContent() {
     // Render Cards
     function renderServices() {
       const container = document.getElementById('services-container');
-      container.innerHTML = services.map(s => {
+      const filtered = services.filter(s => selectedCategory === 'all' || s.type === selectedCategory);
+      container.innerHTML = filtered.map(s => {
         const isDb = s.type === 'database';
         
         return \`
@@ -919,19 +972,21 @@ function getHtmlContent() {
       document.getElementById('process-count').innerText = \`\${activeCount} application(s) running locally\`;
     }
 
-    // Render filter buttons dynamically based on services
+    // Render filter buttons based on categories
     function renderFilters() {
       const container = document.getElementById('filters-container');
-      const allActive = currentFilter === 'all' ? 'btn-primary' : 'btn-outline';
+      const cats = [
+        { id: 'all', name: 'All logs' },
+        { id: 'system', name: 'Launcher' },
+        { id: 'frontend', name: 'Frontends' },
+        { id: 'backend', name: 'Backends' },
+        { id: 'database', name: 'Infra' }
+      ];
       
-      let html = \`<button class="filter-btn \${allActive}" onclick="setLogFilter('all')">All logs</button>\`;
-      html += \`<button class="filter-btn \${currentFilter === 'system' ? 'btn-primary' : 'btn-outline'}" onclick="setLogFilter('system')">Launcher</button>\`;
-      
-      services.forEach(s => {
-        const active = currentFilter === s.id ? 'btn-primary' : 'btn-outline';
-        html += \`<button class="filter-btn \${active}" onclick="setLogFilter('\${s.id}')">\&nbsp;\${s.name.split(' ')[0]}</button>\`;
-      });
-      container.innerHTML = html;
+      container.innerHTML = cats.map(cat => {
+        const active = currentFilter === cat.id ? 'btn-primary' : 'btn-outline';
+        return \`<button class="filter-btn \${active}" onclick="setLogFilter('\${cat.id}')">\${cat.name}</button>\`;
+      }).join('');
     }
 
     // Controls
@@ -984,7 +1039,12 @@ function getHtmlContent() {
 
     function refreshConsoleUI() {
       const body = document.getElementById('console-body');
-      const filtered = logs.filter(log => currentFilter === 'all' || log.service === currentFilter);
+      const filtered = logs.filter(log => {
+        if (currentFilter === 'all') return true;
+        if (currentFilter === 'system') return log.service === 'system';
+        const sObj = services.find(s => s.id === log.service);
+        return sObj && sObj.type === currentFilter;
+      });
       
       body.innerHTML = filtered.map(log => \`
         <div class="log-row">
